@@ -1,0 +1,194 @@
+/* Christmas theme. The colours come from lib/christmasTheme.ts; this file holds the decorations.
+   Pictures and fonts are ours to serve (no third-party request) and load only while the theme is on. */
+@font-face {
+  font-family: "Jersey 10";
+  src: url("./christmas/jersey-10.woff2") format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Jersey 15";
+  src: url("./christmas/jersey-15.woff2") format("woff2");
+  font-display: swap;
+}
+
+html:not([data-theme="christmas"]) .christmas-only,
+html[data-theme="christmas"] .christmas-hide {
+  display: none !important;
+}
+
+html[data-theme="christmas"] nav a[aria-current="page"] {
+  border-color: #b3202c;
+  border-radius: 999px;
+  background: #b3202c;
+  color: #fff;
+}
+
+.christmas-twinkle {
+  animation: christmas-twinkle 1.6s steps(2) infinite;
+}
+
+.christmas-twinkle-late {
+  animation-delay: -0.8s;
+}
+
+@keyframes christmas-twinkle {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.christmas-hero {
+  font-family: "Jersey 15", "Courier New", monospace;
+  font-size: 22px;
+  line-height: 1.15;
+}
+
+.christmas-scene {
+  position: relative;
+  height: 384px;
+  margin: 4px;
+  overflow: hidden;
+  border: 2px solid #050d0a;
+  box-shadow: 0 0 0 2px #3f7059, 0 0 0 4px #050d0a;
+  image-rendering: pixelated;
+}
+
+html[data-theme="christmas"] .christmas-scene {
+  background: #081a1f url("./christmas/scene.png") right bottom / 2790px 384px no-repeat;
+}
+
+.christmas-title {
+  position: relative;
+  margin: 26px 0 0 28px;
+  color: #ffe94a;
+  font-family: "Jersey 10", "Jersey 15", monospace;
+  font-size: clamp(44px, 6.5vw, 84px);
+  line-height: 0.9;
+  text-shadow: 3px 3px 0 #000, 6px 6px 0 #8f1d27;
+}
+
+.christmas-snow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+html[data-snow="off"] .christmas-snow {
+  display: none;
+}
+
+.christmas-flake,
+.christmas-coin {
+  position: absolute;
+  top: 0;
+  background: #fff;
+  animation: christmas-fall 10s steps(60) infinite;
+}
+
+.christmas-coin {
+  width: 36px;
+  height: 24px;
+  background: none;
+}
+
+html[data-theme="christmas"] .christmas-coin {
+  background: url("./christmas/coin.png") 0 0 / contain no-repeat;
+}
+
+@keyframes christmas-fall {
+  from {
+    transform: translate(0, -24px);
+  }
+  to {
+    transform: translate(18px, 470px);
+  }
+}
+
+.christmas-dialog {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+  display: flex;
+  width: 436px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 4px solid #3b2a17;
+  background: #cdb98e;
+  box-shadow: inset 2px 2px 0 #eadbb5, inset -2px -2px 0 #9b8556, 0 0 0 2px #050d0a;
+  color: #000;
+}
+
+.christmas-portrait {
+  flex: none;
+  width: 84px;
+  height: 84px;
+  image-rendering: pixelated;
+}
+
+html[data-theme="christmas"] .christmas-portrait {
+  background: url("./christmas/dragon.png") center / contain no-repeat;
+}
+
+.christmas-line {
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  justify-content: center;
+}
+
+.christmas-continue {
+  min-height: 44px;
+  padding: 0 12px;
+  color: #0000b8;
+  cursor: pointer;
+}
+
+.christmas-continue:hover {
+  text-decoration: underline;
+}
+
+.christmas-continue:focus-visible {
+  outline: 3px solid #0000b8;
+}
+
+/* Too narrow for the box to stand beside the Grand Exchange: it moves below the picture. */
+@media (max-width: 1279px) {
+  .christmas-scene {
+    height: 462px;
+  }
+  .christmas-dialog {
+    position: static;
+    width: auto;
+    margin: 14px 4px 0;
+  }
+}
+
+@media (max-width: 480px) {
+  html[data-theme="christmas"] .christmas-scene {
+    background-position: right -46px bottom;
+  }
+  .christmas-dialog {
+    gap: 8px;
+    padding: 10px;
+  }
+  .christmas-portrait {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+main:has(.christmas-snowy) > .christmas-page-snow {
+  display: none;
+}
+
+/* A page that opens with a bare title instead of a panel: keep the title clear of the snow. */
+html[data-theme="christmas"] .christmas-under-snow {
+  padding-top: 16px;
+}
+
+html[data-theme="christmas"] .christmas-snowy {
+  margin-top: 22px;
+  padding-top: 24px;
+}

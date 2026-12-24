@@ -1,0 +1,2212 @@
+
+<!DOCTYPE html>
+<html lang="en" dir="auto">
+<head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="description" content="RYUREX Ultimate Flipper — OSRS Grand Exchange flipping dashboard with live prices, analytics, and alerts." />
+        <meta name="color-scheme" content="dark light" />
+        <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
+        <link rel="canonical" href="/dashboard" />
+        <title>RYUREX Flipper</title>
+        <link rel="icon" type="image/png" sizes="96x96" href="/assets/favicon-96x96.png">
+        <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" sizes="any">
+        <link rel="icon" href="/assets/favicon.ico">
+        <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+        <link rel="manifest" href="/assets/site.webmanifest">
+        <style>
+                :root {
+                        --bg: #0f1115;
+                        --panel: #171a21;
+                        --panel-2: #1d2230;
+                        --text: #e6ecff;
+                        --muted: #9fb1d6;
+                        --ok: #2ecc71;
+                        --warn: #ffb020;
+                        --bad: #ff5c7a;
+                        --accent: #4da3ff;
+                        --border: #2a3244;
+                }
+                body {
+                        margin: 0;
+                        background: radial-gradient(circle at 20% -10%, #1d2638, var(--bg) 45%);
+                        color: var(--text);
+                        font-family: Segoe UI, system-ui, -apple-system, sans-serif;
+                }
+                .wrap { width: 100%; max-width: 98vw; margin: 0 auto; padding: 20px; box-sizing: border-box; }
+                .hero {
+                    display: grid;
+                    grid-template-columns: 84px 1fr;
+                    gap: 12px;
+                    align-items: center;
+                    margin-bottom: 12px;
+                }
+                .hero-logo {
+                    width: 78px;
+                    height: 78px;
+                    object-fit: cover;
+                    border-radius: 14px;
+                    border: 1px solid var(--border);
+                    background: #0f1523;
+                }
+                .hero-title { font-size: 1.4rem; font-weight: 800; letter-spacing: .2px; }
+                .hero-sub { color: var(--muted); margin-top: 2px; }
+                .hero-banner {
+                    overflow: hidden;
+                    background: transparent;
+                    margin-bottom: 12px;
+                    display: flex;
+                    justify-content: flex-end;
+                    align-items: center;
+                }
+                .hero-banner img {
+                    max-height: 160px;
+                    max-width: 420px;
+                    object-fit: contain;
+                    display: block;
+                    border-radius: 10px;
+                }
+                .dash-search-bar {
+                    display: flex;
+                    gap: 8px;
+                    margin-bottom: 12px;
+                }
+                .dash-search-wrap {
+                    position: relative;
+                    flex: 1;
+                }
+                .dash-search-bar input {
+                    padding: 10px 14px;
+                    border-radius: 8px;
+                    border: 1px solid var(--border);
+                    background: #111726;
+                    color: var(--text);
+                    font-size: .95rem;
+                    width: 100%;
+                    box-sizing: border-box;
+                }
+                .dash-search-bar button {
+                    padding: 10px 16px;
+                    border-radius: 8px;
+                    border: 1px solid var(--border);
+                    background: #151c2c;
+                    color: var(--text);
+                    cursor: pointer;
+                    font-size: .9rem;
+                    white-space: nowrap;
+                }
+                .dash-search-bar button:hover { border-color: var(--accent); background: #1b2740; }
+                .dash-search-dropdown {
+                    position: absolute;
+                    top: calc(100% + 4px);
+                    left: 0;
+                    right: 0;
+                    z-index: 40;
+                    display: none;
+                    background: var(--panel);
+                    border: 1px solid var(--border);
+                    border-radius: 10px;
+                    box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
+                    max-height: 360px;
+                    overflow-y: auto;
+                }
+                .dash-search-item {
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    padding: 10px 12px;
+                    border-bottom: 1px solid rgba(255, 255, 255, .06);
+                    cursor: pointer;
+                }
+                .dash-search-item:last-child { border-bottom: 0; }
+                .dash-search-item:hover,
+                .dash-search-item.active { background: #1b2740; }
+                .dash-search-icon {
+                    width: 28px;
+                    height: 28px;
+                    object-fit: contain;
+                    image-rendering: pixelated;
+                    flex-shrink: 0;
+                    border-radius: 4px;
+                    background: #0f1523;
+                }
+                .dash-search-label {
+                    min-width: 0;
+                    flex: 1;
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                }
+                .dash-search-name { font-weight: 600; }
+                .dash-search-meta { color: var(--muted); font-size: .84rem; white-space: nowrap; }
+                .dash-search-star {
+                    background: none;
+                    border: none;
+                    cursor: pointer;
+                    color: var(--muted);
+                    font-size: 1rem;
+                    padding: 0 2px;
+                    flex-shrink: 0;
+                    line-height: 1;
+                }
+                .dash-search-star:hover,
+                .dash-search-star.starred { color: #f7c948; }
+                .dash-search-empty { padding: 10px 12px; color: var(--muted); font-size: .88rem; }
+                .header {
+                        display: flex; align-items: center; justify-content: space-between;
+                        gap: 16px; margin-bottom: 14px;
+                }
+                .status-pills {
+                    display: flex;
+                    gap: 8px;
+                    flex-wrap: wrap;
+                    justify-content: flex-end;
+                }
+                .title { font-size: 1.25rem; font-weight: 700; }
+                .sub { color: var(--muted); font-size: .9rem; }
+                .status-pill {
+                        padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border);
+                        background: var(--panel); color: var(--muted); font-size: .85rem;
+                }
+                .grid { display: grid; grid-template-columns: repeat(4, minmax(160px, 1fr)); gap: 10px; margin-bottom: 10px; }
+                .card {
+                        background: linear-gradient(180deg, var(--panel), var(--panel-2));
+                        border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+                }
+                .k { color: var(--muted); font-size: .8rem; }
+                .v { font-size: 1.05rem; font-weight: 700; margin-top: 3px; }
+                .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+                .table-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+                table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+                th, td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; }
+                th { color: var(--muted); font-weight: 600; background: #121621; }
+                th.sortable-header { cursor: pointer; user-select: none; }
+                th.sortable-header:hover { color: var(--text); background: #172036; }
+                .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+                .ok { color: var(--ok); }
+                .bad { color: var(--bad); }
+                .warn { color: var(--warn); }
+                .actions { display: flex; gap: 8px; margin-bottom: 10px; }
+                .dash-nav { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+                .dash-nav .dash-tab { flex: 1; text-align: center; }
+                .dash-tab {
+                    border: 1px solid var(--border);
+                    background: #151c2c;
+                    color: var(--text);
+                    padding: 8px 12px;
+                    border-radius: 8px;
+                    cursor: pointer;
+                    font-size: .9rem;
+                }
+                .dash-tab.active { border-color: var(--accent); background: #1b2740; }
+                .section-pane { display: none; }
+                .section-pane.active { display: block; }
+
+                .socials { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+                .social-link {
+                    display: inline-flex;
+                    gap: 8px;
+                    align-items: center;
+                    text-decoration: none;
+                    border: 1px solid var(--border);
+                    background: #182033;
+                    color: var(--text);
+                    padding: 8px 12px;
+                    border-radius: 8px;
+                    font-size: .9rem;
+                }
+                .social-link:hover { border-color: var(--accent); }
+                .social-ico {
+                    width: 16px;
+                    height: 16px;
+                    object-fit: contain;
+                    border-radius: 3px;
+                }
+                .social-link.disabled {
+                    opacity: .45;
+                    pointer-events: none;
+                }
+                .discord-link-card {
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    padding: 12px 14px;
+                    border: 1px solid var(--border);
+                    border-radius: 12px;
+                    background: linear-gradient(180deg, #171d2c, #121725);
+                    color: var(--text);
+                    text-decoration: none;
+                }
+                .discord-link-card:hover { border-color: var(--accent); }
+                .discord-link-copy {
+                    display: flex;
+                    flex-direction: column;
+                    gap: 3px;
+                    text-align: left;
+                }
+                .discord-link-title { font-weight: 700; }
+                .discord-link-subtitle {
+                    color: var(--muted);
+                    font-size: .85rem;
+                }
+                button {
+                        border: 1px solid var(--border); background: #182033; color: var(--text);
+                        padding: 8px 12px; border-radius: 8px; cursor: pointer;
+                }
+                button:hover { border-color: var(--accent); }
+                .small { font-size: .8rem; color: var(--muted); }
+                .verify-toast {
+                    position: fixed;
+                    right: 16px;
+                    top: 16px;
+                    z-index: 9999;
+                    max-width: 360px;
+                    border: 1px solid var(--border);
+                    background: linear-gradient(180deg, #1a253b, #131a2a);
+                    color: var(--text);
+                    border-radius: 10px;
+                    padding: 10px 12px;
+                    box-shadow: 0 8px 30px rgba(0, 0, 0, .35);
+                    display: none;
+                }
+                .verify-toast.show { display: block; }
+                @media (max-width: 900px) {
+                    .hero { grid-template-columns: 1fr; text-align: center; }
+                    .hero-logo { margin: 0 auto; }
+                        .grid { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+                        .split { grid-template-columns: 1fr; }
+                }
+                /* v2 a11y: visible keyboard focus */
+                :focus-visible {
+                    outline: 2px solid var(--accent);
+                    outline-offset: 2px;
+                    border-radius: 4px;
+                }
+                a:focus:not(:focus-visible),
+                button:focus:not(:focus-visible),
+                input:focus:not(:focus-visible) { outline: none; }
+                /* v2 a11y: screen-reader-only utility */
+                .sr-only {
+                    position: absolute;
+                    inline-size: 1px;
+                    block-size: 1px;
+                    padding: 0;
+                    margin: -1px;
+                    overflow: hidden;
+                    clip: rect(0, 0, 0, 0);
+                    white-space: nowrap;
+                    border: 0;
+                }
+                /* v2 motion: respect reduced-motion preference */
+                @media (prefers-reduced-motion: reduce) {
+                    *, *::before, *::after {
+                        animation-duration: 0.01ms !important;
+                        animation-iteration-count: 1 !important;
+                        transition-duration: 0.01ms !important;
+                        scroll-behavior: auto !important;
+                    }
+                }
+        </style>
+</head>
+<body>
+    <a href="#main-content" class="sr-only">Skip to main content</a>
+    <div id="verifyToast" class="verify-toast" role="status" aria-live="polite">✅ Verification complete. Welcome to your dashboard.</div>
+    <main id="main-content" class="wrap" role="main">
+            <div class="dash-search-bar" role="search">
+                <div class="dash-search-wrap">
+                    <label for="dashSearchInput" class="sr-only">Search items</label>
+                    <input type="text" id="dashSearchInput" placeholder="Search items... (type to see matches, Enter to open)" autocomplete="off" inputmode="search" enterkeyhint="search" />
+                    <div id="dashSearchDropdown" class="dash-search-dropdown"></div>
+                </div>
+                <button type="button" onclick="dashOpenSearch()">Open Item</button>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:12px; flex-wrap:wrap;">
+                <div class="hero" style="margin-bottom:0;">
+                    <a href="/" style="text-decoration:none;" aria-label="RYUREX home"><img id="brandLogo" class="hero-logo" src="/assets/ryurex_mascot.png" alt="RYUREX mascot" width="78" height="78" decoding="async" fetchpriority="high" /></a>
+                    <div>
+                    <h1 id="brandName" class="hero-title">RYUREX Ultimate Flipper</h1>
+                    <p id="brandTagline" class="hero-sub">Offline-first local intelligence hub with Online API Functionality</p>
+                    </div>
+                </div>
+                <div class="hero-banner">
+                    <img id="bannerPrimary" src="/assets/ryurex_dragon_banner_v2.gif" alt="" role="presentation" width="420" height="160" decoding="async" loading="lazy" />
+                </div>
+            </div>
+
+        <div class="header">
+            <div>
+                <div class="title">RYUREX Local Website (Offline-First)</div>
+                <div class="sub">Runs from local DB at all times; remote site link is optional.</div>
+            </div>
+            <div class="status-pills">
+                <div id="appStatus" class="status-pill" style="border-color:#2ecc71; color:#2ecc71;">App: Online</div>
+                <div id="clientStatus" class="status-pill">Client: checking…</div>
+                <div id="remoteStatus" class="status-pill">Remote: checking…</div>
+                <div id="discordStatus" class="status-pill">Discord: offline</div>
+                <div id="authStatus" class="status-pill warn" style="display:none;">API: guest</div>
+                <button id="authToggleBtn" class="status-pill warn" type="button" onclick="toggleApiLoginPanel()" style="display:none;">Login</button>
+            </div>
+        </div>
+
+        <div id="apiLoginPanel" class="card" style="display:none; margin-bottom:12px;">
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="password" id="apiKeyInput" placeholder="Paste API key" style="min-width:320px; padding:8px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" />
+                <button type="button" onclick="submitApiKeyLogin()">Authenticate</button>
+                <button type="button" onclick="logoutApiKey()">Logout</button>
+                <span id="apiKeyLoginMsg" class="small">Use same API key from Discord bot / app settings.</span>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button class="dash-tab" onclick="refreshAll()">Refresh Now</button>
+            <button class="dash-tab" onclick="toggleAuto()" id="autoBtn">Auto: ON</button>
+            <select id="snapshotSyncMode" style="padding:8px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);">
+                <option value="tracked">Sync Mode: Tracked (first run seeds all)</option>
+                <option value="all">Sync Mode: All (capped)</option>
+            </select>
+            <button class="dash-tab" onclick="startSnapshotSyncJob()" id="snapshotSyncBtn">Sync Snapshots (BG)</button>
+            <button class="dash-tab" onclick="cancelSnapshotSyncJob()" id="snapshotSyncCancelBtn">Cancel Sync</button>
+            <span class="small" style="display:flex; align-items:center;" id="snapshotSyncStatus">Snapshot sync: idle</span>
+            <span class="small" style="display:flex; align-items:center;" id="lastUpdated">Last update: —</span>
+        </div>
+
+        <div class="dash-nav">
+            <button class="dash-tab active" data-target="overview" onclick="setPane('overview', this)">Overview</button>
+            <button class="dash-tab" data-target="items" onclick="setPane('items', this)">Items</button>
+            <button class="dash-tab" data-target="tracking" onclick="setPane('tracking', this)">Tracking</button>
+        </div>
+
+        <section id="pane-overview" class="section-pane active">
+            <div style="display: flex; flex-wrap: wrap; gap: 16px;">
+                <div style="flex: 1; min-width: 300px;">
+            <div class="split">
+                <div class="card">
+                    <div class="k">Main Profit (RuneLite Import)</div>
+                    <div class="v mono" id="mainProfit">0 gp</div>
+                    <div class="small" id="mainCount">0 flips</div>
+                </div>
+                <div class="card">
+                    <div class="k">Leaderboard Profit (Tracked Closed)</div>
+                    <div class="v mono" id="lbProfit">0 gp</div>
+                    <div class="small" id="lbCount">0 closed</div>
+                </div>
+            </div>
+            </div>
+
+
+            </div>
+
+            <!-- LIVE PRICES INJECTED PANEL -->
+            <div class="card" style="margin-top: 16px; width: 100%; box-sizing: border-box; flex: 1 1 100%;">
+                <div class="header" style="margin-bottom: 12px;">
+                    <div class="title" style="display:flex; align-items:center; gap:8px;">
+                        Live Prices Filtering 
+                        <span class="status-pill" style="font-size:0.75rem; background:#164e63; color:#67e8f9; border-color:#0891b2;">Real-Time</span>
+                    </div>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <input type="text" id="lp-search-input" placeholder="Search items..." style="padding:6px 10px; border-radius:6px; border:1px solid var(--border); background:#111726; color:var(--text); min-width: 180px;">
+                        <select id="preset-dropdown" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border); background:#111726; color:var(--text);">
+                            <option value="">Select Preset</option>
+                            <option value="geLimits">GE Limits</option>
+                            <option value="highestMargins">Highest Margins</option>
+                            <option value="highVolume">High Volume</option>
+                            <option value="trendingHeuristic">Trending (Heuristic)</option>
+                            <option value="suggestedHeuristic">Suggested (Heuristic Placeholder)</option>
+                            <option value="newHeuristic">New (Heuristic Placeholder)</option>
+                            <option value="varlamoreHeuristic">Varlamore (Heuristic Placeholder)</option>
+                            <option value="hotVolume">Hot Volume (Legacy)</option>
+                            <option value="highMargin">High Margin (Legacy)</option>
+                            <option value="pennyFlips">Penny Flips (&lt;10k)</option>
+                            <option value="favorites">Favorites 1</option>
+                        </select>
+                        <button id="filter-button" style="padding:6px 12px;">Show Filters</button>
+                        <button id="reset-filters-outside" style="padding:6px 12px; background:var(--bad); color:#222; font-weight:bold;">Reset</button>
+                    </div>
+                </div>
+
+                <!-- FILTER PANEL -->
+                <div id="filter-panel" style="display:none; padding:12px; background:#111726; border:1px solid var(--border); border-radius:8px; margin-bottom:16px;">
+                    <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:10px;">
+                        <div><div class="k">Min Instabuy</div><input type="text" id="minInstabuy" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Instabuy</div><input type="text" id="maxInstabuy" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Min Instasell</div><input type="text" id="minInstasell" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Instasell</div><input type="text" id="maxInstasell" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        
+                        <div><div class="k">Min Margin</div><input type="text" id="minMargin" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Margin</div><input type="text" id="maxMargin" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Min Profit</div><input type="text" id="minProfit" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Profit</div><input type="text" id="maxProfit" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        
+                        <div><div class="k">Min Margin x Vol</div><input type="text" id="minMarginVolume" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Margin x Vol</div><input type="text" id="maxMarginVolume" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Min Volume</div><input type="text" id="minVolume" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Volume</div><input type="text" id="maxVolume" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        
+                        <div><div class="k">Min Limit</div><input type="text" id="minLimit" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Limit</div><input type="text" id="maxLimit" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Min High Time</div><input type="text" id="minHighTime" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max High Time</div><input type="text" id="maxHighTime" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        
+                        <div><div class="k">Min Low Time</div><input type="text" id="minLowTime" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                        <div><div class="k">Max Low Time</div><input type="text" id="maxLowTime" class="lp-num" style="width:100%; padding:6px; border-radius:4px; border:1px solid var(--border); background:var(--panel); color:var(--text);"></div>
+                    </div>
+                    <div style="display:flex; gap:8px; margin-top:10px;">
+                        <button onclick="lpFilter()" style="padding:8px 20px; border-radius:6px; border:1px solid var(--accent); background:#1b2740; color:var(--text); cursor:pointer; font-weight:bold;">Apply Filters</button>
+                        <button id="reset-filters" style="padding:8px 20px; border-radius:6px; border:1px solid var(--bad); background:transparent; color:var(--bad); cursor:pointer;">Reset</button>
+                    </div>
+                </div>
+
+                <div class="table-wrap">
+                    <table id="lp-table">
+                        <thead>
+                            <tr>
+                                <th style="width:50px;"></th>
+                                <th style="cursor:pointer;" data-lp-col="itemName">Item ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="instabuyPrice">Instabuy ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="instasellPrice">Instasell ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="highTime">Buy Time ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="lowTime">Sell Time ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="margin">Margin ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="potentialProfit">Pot. Profit ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="marginVolume">Marg x Vol ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="totalVolume">Volume ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="limit">Limit ↕</th>
+                                <th style="cursor:pointer;" data-lp-col="highAlchValue">HA Value ↕</th>
+                            </tr>
+                        </thead>
+                        <tbody id="lp-item-body">
+                            <!-- Populated dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="lp-pagination" style="display:flex; gap:8px; align-items:center; justify-content:center; margin-top:10px;">
+                    <button id="lp-page-prev" type="button" style="padding:6px 10px;">Prev</button>
+                    <span id="lp-page-info" class="small">Page 1 / 1</span>
+                    <button id="lp-page-next" type="button" style="padding:6px 10px;">Next</button>
+                </div>
+            </div>
+            <!-- END LIVE PRICES -->
+
+                </div>
+            </div>
+        </section>
+
+
+
+        <section id="pane-items" class="section-pane">
+          <div class="card" style="width:100%; box-sizing:border-box;">
+            <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+                <input id="itemSearchInput" type="text" placeholder="Search items..." style="min-width:280px; padding:8px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" />
+                <button id="itemFilterToggleBtn" type="button" onclick="toggleItemFilterPanel()">Show Filters</button>
+                <button type="button" onclick="resetItemFilters()">Reset Filters</button>
+                <button type="button" onclick="refreshAll()">Refresh Full List</button>
+                <button type="button" onclick="openFirstItemMatch()">Open First Match</button>
+                <span id="itemSearchMeta" class="small"></span>
+            </div>
+            <div id="itemFilterPanel" class="card" style="display:none; margin-bottom:10px;">
+                <div class="k" style="margin-bottom:8px;">Filter Columns</div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px;">
+                    <label class="small">Min Buy <input id="minBuyInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Max Buy <input id="maxBuyInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Min Sell <input id="minSellInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Max Sell <input id="maxSellInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Min Spread <input id="minSpreadInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Max Spread <input id="maxSpreadInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Min ROI % <input id="minRoiInput" type="number" step="0.01" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Max ROI % <input id="maxRoiInput" type="number" step="0.01" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Min Samples <input id="minSamplesInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Max Samples <input id="maxSamplesInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Min Item ID <input id="minItemIdInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                    <label class="small">Max Item ID <input id="maxItemIdInput" type="number" min="0" style="width:100%; margin-top:4px; padding:6px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" /></label>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                                <th>Item ID</th><th>Item Name</th><th>Buy</th><th>Sell</th><th>Spread</th><th>ROI%</th><th>Samples</th><th>View</th><th>Tracker</th>
+                        </tr>
+                    </thead>
+                    <tbody id="itemRows"></tbody>
+                </table>
+            </div>
+          </div>
+        </section>
+
+                <section id="pane-tracking" class="section-pane">
+                    <div class="card" style="width:100%; box-sizing:border-box;">
+                        <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+                            <input id="trackerItemFilter" type="text" placeholder="Filter tracker by item..." style="min-width:260px; padding:8px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);" />
+                                <select id="trackerStatusFilter" style="padding:8px; border-radius:8px; border:1px solid var(--border); background:#111726; color:var(--text);">
+                                        <option value="all">All tracked flips</option>
+                                        <option value="open">Open only</option>
+                                        <option value="closed">Closed only</option>
+                                </select>
+                                <button type="button" onclick="refreshTrackerData()">Refresh Tracker</button>
+                                <button type="button" id="trackerDeleteClosedBtn" onclick="deleteClosedTrackerRows()">Delete Closed</button>
+                                <button type="button" id="trackerClearBtn" onclick="clearAllTrackerRows()">Clear All</button>
+                                <button type="button" id="trackerSyncBtn" onclick="syncTrackerToServer()">Sync App → VPS</button>
+                                <span id="trackerMeta" class="small">Tracker idle.</span>
+                        </div>
+                        <div id="trackerImportStatusRow" class="small" style="display:flex; gap:12px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+                            <span style="font-weight:600;">Import from local app</span>
+                            <span id="trackerImportLastSync">Last sync: —</span>
+                            <span id="trackerImportRowsChanged">Rows changed: 0</span>
+                            <span id="trackerImportErrors">Errors: 0</span>
+                        </div>
+                        <div class="table-wrap">
+                                <table>
+                                        <thead>
+                                                <tr>
+                                        <th class="sortable-header" data-tracker-col="name">Item</th><th class="sortable-header" data-tracker-col="status">Status</th><th class="sortable-header" data-tracker-col="buy">Buy</th><th class="sortable-header" data-tracker-col="sell">Sell</th><th class="sortable-header" data-tracker-col="qty">Qty</th><th class="sortable-header" data-tracker-col="profit_unit">P/Unit</th><th class="sortable-header" data-tracker-col="est_profit">Profit</th><th class="sortable-header" data-tracker-col="roi_pct">ROI%</th><th class="sortable-header" data-tracker-col="timeframe">Timeframe</th><th class="sortable-header" data-tracker-col="notes">Notes</th><th class="sortable-header" data-tracker-col="ts">Date</th><th>Open</th><th>Actions</th>
+                                                </tr>
+                                        </thead>
+                                        <tbody id="trackerRows"></tbody>
+                                </table>
+                        </div>
+                    </div>
+                </section>
+
+        
+        
+        <div style="margin-top: 40px; border-top: 1px solid var(--border); padding-top: 20px; display: flex; flex-direction: column; align-items: center; color: var(--muted); font-size: 0.85rem; width: 100%;">
+            <div id="socialLinks" style="display: flex; gap: 15px; justify-content: center; margin-bottom: 20px;"></div>
+            
+            <div style="text-align: center;">
+                <div class="small" style="margin-bottom: 8px;">Local-first dashboard • Snapshot sync background jobs • v2026.04</div>
+                <p>RYUREX Ultimate Flipper &copy; 2026 - Built for Old School RuneScape</p>
+                <div style="margin-top: 8px; margin-bottom: 12px;">
+                    <a class="social-link" style="display: inline-flex; padding: 6px 12px; background: #FFDD00; color: #000; border-radius: 8px; font-weight: bold; text-decoration: none;" href="https://buymeacoffee.com/ryurex" target="_blank" rel="noopener noreferrer">
+                        ☕ Buy Me A Coffee
+                    </a>
+                </div>
+            </div>
+            
+            <div id="discordWidgetWrapper" style="display: none; margin-bottom: 20px;">
+                <!-- Insert join card via JS once Discord config is known -->
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let autoOn = true;
+        let timer = null;
+        let itemCache = [];
+        let dashboardSearchPool = null;
+        let dashboardSearchHits = [];
+        let dashboardSearchActiveIndex = -1;
+        let snapshotSyncInFlight = false;
+        let snapshotJobPollTimer = null;
+        let lastSnapshotJobStatus = 'idle';
+        let lpCurrentPage = 1;
+        const lpPageSize = 50;
+        let lpLastFiltered = [];
+
+        const fmt = (n) => Number(n || 0).toLocaleString();
+
+        function renderSocialLinks(branding) {
+            const root = document.getElementById('socialLinks');
+            root.innerHTML = '';
+
+            const links = [
+                { label: 'GitHub', url: branding.github_url || '', icon: branding.github_icon || '' },
+                { label: 'Website', url: branding.website_url || '', icon: branding.website_icon || branding.logo || '' },
+                { label: 'Discord', url: branding.discord_url || '', icon: branding.discord_icon || '' }
+            ];
+
+            for (const item of links) {
+                const a = document.createElement('a');
+                a.className = 'social-link';
+                const iconHtml = item.icon
+                    ? `<img class="social-ico" src="${item.icon}" alt="" onerror="this.style.display='none'" />`
+                    : '';
+                a.innerHTML = `${iconHtml}<span>${item.label}</span>`;
+                if (item.url) {
+                    a.href = item.url;
+                    a.target = '_blank';
+                    a.rel = 'noopener noreferrer';
+                } else {
+                    a.classList.add('disabled');
+                    a.href = '#';
+                    a.innerHTML = `${iconHtml}<span>${item.label} (set in config)</span>`;
+                }
+                root.appendChild(a);
+            }
+
+            if (branding.guild_id) {
+                const discordWrapper = document.getElementById('discordWidgetWrapper');
+                if (discordWrapper) {
+                    discordWrapper.style.display = 'block';
+                    const discordUrl = branding.discord_url || 'https://discord.gg';
+                    discordWrapper.innerHTML = `
+                        <a class="discord-link-card" href="${discordUrl}" target="_blank" rel="noopener noreferrer">
+                            <span style="font-size:1.4rem;">💬</span>
+                            <span class="discord-link-copy">
+                                <span class="discord-link-title">Join the Discord</span>
+                                <span class="discord-link-subtitle">Open the community server without embedding the widget.</span>
+                            </span>
+                        </a>
+                    `;
+                }
+            }
+        }
+
+        function renderBranding(branding) {
+            document.getElementById('brandName').textContent = branding.brand_name || 'RYUREX Ultimate Flipper';
+            document.getElementById('brandTagline').textContent = branding.brand_tagline || 'Offline-first local intelligence hub with Online API Functionality';
+            if (branding.logo) document.getElementById('brandLogo').src = branding.logo;
+            if (branding.banner_primary) document.getElementById('bannerPrimary').src = branding.banner_primary;
+            renderSocialLinks(branding);
+        }
+
+        function setPane(target, btn) {
+            for (const pane of document.querySelectorAll('.section-pane')) {
+                pane.classList.remove('active');
+            }
+            const selectedPane = document.getElementById(`pane-${target}`);
+            if (selectedPane) selectedPane.classList.add('active');
+
+            for (const node of document.querySelectorAll('.dash-tab')) {
+                node.classList.remove('active');
+            }
+            if (btn) btn.classList.add('active');
+            if (window.location.hash !== `#${target}`) {
+                window.location.hash = target;
+            }
+        }
+
+        function setPaneFromHash() {
+            const target = (window.location.hash || '#overview').replace('#', '');
+            const btn = document.querySelector(`.dash-tab[data-target="${target}"]`) || document.querySelector('.dash-tab[data-target="overview"]');
+            const safeTarget = btn?.dataset?.target || 'overview';
+            setPane(safeTarget, btn);
+        }
+
+        function maybeShowVerifyToast() {
+            const toast = document.getElementById('verifyToast');
+            if (!toast) return;
+            const fromAuth = (document.referrer || '').includes('localhost:8080');
+            const isOverview = (window.location.hash || '#overview').replace('#', '') === 'overview';
+            const seen = sessionStorage.getItem('ryurex_verify_toast_seen') === '1';
+            if (!fromAuth || !isOverview || seen) return;
+            toast.classList.add('show');
+            sessionStorage.setItem('ryurex_verify_toast_seen', '1');
+            setTimeout(() => toast.classList.remove('show'), 5000);
+        }
+
+
+        const API_KEY_STORAGE_KEY = 'ryurex_api_key';
+        let authState = { authenticated: false, user: '', apiKey: '' };
+        let trackerCache = [];
+        let _flipTrackerLastSummary = {};
+        let trackerCanManage = false;
+        let trackerSortColumn = 'ts';
+        let trackerSortDirection = 'desc';
+
+        function isLocalDashboardMode() {
+            const host = String(window.location.hostname || '').toLowerCase();
+            return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+        }
+
+        function applyDashboardMode() {
+            const isLocal = isLocalDashboardMode();
+            const localIds = ['appStatus', 'clientStatus', 'remoteStatus', 'discordStatus', 'snapshotSyncMode', 'snapshotSyncBtn', 'snapshotSyncCancelBtn', 'snapshotSyncStatus', 'autoBtn', 'trackerSyncBtn', 'trackerImportStatusRow'];
+            const remoteIds = ['authStatus', 'authToggleBtn'];
+            for (const id of localIds) {
+                const node = document.getElementById(id);
+                if (!node) continue;
+                node.style.display = isLocal ? '' : 'none';
+            }
+            for (const id of remoteIds) {
+                const node = document.getElementById(id);
+                if (!node) continue;
+                node.style.display = isLocal ? 'none' : '';
+            }
+            const loginPanel = document.getElementById('apiLoginPanel');
+            if (loginPanel && isLocal) {
+                loginPanel.style.display = 'none';
+            }
+        }
+
+        function setDiscordStatus(payload) {
+            const node = document.getElementById('discordStatus');
+            if (!node) return;
+            if (payload && payload.discord_online) {
+                node.textContent = payload.discord_status_text || `Discord: online: ${payload.discord_name || 'Bot'} {${payload.discord_auth || 'none'}}`;
+                node.className = 'status-pill ok';
+            } else {
+                node.textContent = (payload && payload.discord_status_text) || 'Discord: offline';
+                node.className = 'status-pill bad';
+            }
+        }
+
+        function getStoredApiKey() {
+            return String(localStorage.getItem(API_KEY_STORAGE_KEY) || '').trim();
+        }
+
+        function setStoredApiKey(value) {
+            const clean = String(value || '').trim();
+            if (clean) localStorage.setItem(API_KEY_STORAGE_KEY, clean);
+            else localStorage.removeItem(API_KEY_STORAGE_KEY);
+        }
+
+        function authHeaders(extraHeaders) {
+            const headers = new Headers(extraHeaders || {});
+            const apiKey = getStoredApiKey();
+            if (apiKey && !headers.has('X-API-Key')) {
+                headers.set('X-API-Key', apiKey);
+            }
+            return headers;
+        }
+
+        async function apiFetch(url, options) {
+            const next = Object.assign({}, options || {});
+            next.headers = authHeaders(next.headers);
+            return fetch(url, next);
+        }
+
+        function setAuthStatus(payload) {
+            const node = document.getElementById('authStatus');
+            const toggle = document.getElementById('authToggleBtn');
+            const msg = document.getElementById('apiKeyLoginMsg');
+            if (!node || !toggle) return;
+            if (payload && payload.authenticated) {
+                const user = payload.user_scope || payload.user || 'authenticated';
+                node.textContent = `API: connected (${user})`;
+                node.className = 'status-pill ok';
+                toggle.textContent = 'Switch Key';
+                toggle.className = 'status-pill ok';
+                if (msg) msg.textContent = 'Authenticated. Website now uses stored API key for protected requests.';
+            } else {
+                node.textContent = 'API: guest';
+                node.className = 'status-pill warn';
+                toggle.textContent = 'Login';
+                toggle.className = 'status-pill warn';
+                if (msg) msg.textContent = 'Use same API key from Discord bot / app settings.';
+            }
+        }
+
+        function toggleApiLoginPanel(forceOpen) {
+            const panel = document.getElementById('apiLoginPanel');
+            const input = document.getElementById('apiKeyInput');
+            if (!panel) return;
+            const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.style.display === 'none';
+            panel.style.display = shouldOpen ? 'block' : 'none';
+            if (shouldOpen && input) {
+                input.value = getStoredApiKey();
+                input.focus();
+                input.select();
+            }
+        }
+
+        async function submitApiKeyLogin() {
+            const input = document.getElementById('apiKeyInput');
+            const msg = document.getElementById('apiKeyLoginMsg');
+            const apiKey = String(input?.value || '').trim();
+            if (!apiKey) {
+                if (msg) msg.textContent = 'Paste API key first.';
+                setAuthStatus({ authenticated: false });
+                return;
+            }
+            if (msg) msg.textContent = 'Authenticating...';
+            try {
+                const response = await apiFetch('/api/v1/auth/key-login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ api_key: apiKey })
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const payload = await response.json();
+                setStoredApiKey(apiKey);
+                authState = { authenticated: true, user: payload.user_scope || payload.user || '', apiKey };
+                setAuthStatus(payload || {});
+                await loadRemoteUserWebConfig();
+                await refreshTrackerData();
+                toggleApiLoginPanel(false);
+            } catch (err) {
+                authState = { authenticated: false, user: '', apiKey: '' };
+                setStoredApiKey('');
+                setAuthStatus({ authenticated: false });
+                if (msg) msg.textContent = `Authentication failed (${err?.message || err})`;
+            }
+        }
+
+        function logoutApiKey() {
+            authState = { authenticated: false, user: '', apiKey: '' };
+            setStoredApiKey('');
+            const input = document.getElementById('apiKeyInput');
+            const msg = document.getElementById('apiKeyLoginMsg');
+            if (input) input.value = '';
+            if (msg) msg.textContent = 'Logged out. Website now browsing as guest.';
+            setAuthStatus({ authenticated: false });
+        }
+
+        function _collectLivePriceSyncPayload() {
+            const filterIds = [
+                'minInstabuy', 'maxInstabuy', 'minInstasell', 'maxInstasell',
+                'minMargin', 'maxMargin', 'minProfit', 'maxProfit',
+                'minMarginVolume', 'maxMarginVolume', 'minVolume', 'maxVolume',
+                'minLimit', 'maxLimit', 'minHighTime', 'maxHighTime',
+                'minLowTime', 'maxLowTime'
+            ];
+            const filters = {};
+            for (const id of filterIds) {
+                const node = document.getElementById(id);
+                const raw = String(node?.value || '').trim();
+                if (raw) filters[id] = raw;
+            }
+            const searchRaw = String(document.getElementById('lp-search-input')?.value || '').trim();
+            if (searchRaw) filters.lpSearchInput = searchRaw;
+            return {
+                preset: String(document.getElementById('preset-dropdown')?.value || '').trim(),
+                filters,
+            };
+        }
+
+        function _applyLivePriceSyncPayload(payload) {
+            const safePayload = (payload && typeof payload === 'object') ? payload : {};
+            const filters = (safePayload.filters && typeof safePayload.filters === 'object') ? safePayload.filters : {};
+            for (const [key, value] of Object.entries(filters)) {
+                if (key === 'lpSearchInput') {
+                    const node = document.getElementById('lp-search-input');
+                    if (node) node.value = String(value || '');
+                    continue;
+                }
+                const node = document.getElementById(key);
+                if (node) node.value = String(value || '');
+            }
+            const presetNode = document.getElementById('preset-dropdown');
+            if (presetNode && safePayload.preset) {
+                presetNode.value = String(safePayload.preset);
+            }
+            if (typeof lpFilter === 'function') {
+                lpFilter();
+            }
+        }
+
+        async function loadRemoteUserWebConfig() {
+            if (isLocalDashboardMode() || !getStoredApiKey()) return;
+            try {
+                const response = await apiFetch('/api/v1/sync/web-config/my');
+                if (!response.ok) return;
+                const payload = await response.json();
+                const apiFavorites = Array.isArray(payload?.favorites) ? payload.favorites : [];
+                const localFavorites = JSON.parse(localStorage.getItem('ryurex_lp_favorites') || '[]');
+                const mergedFavorites = Array.from(new Set([...(Array.isArray(localFavorites) ? localFavorites : []), ...apiFavorites]));
+                localStorage.setItem('ryurex_lp_favorites', JSON.stringify(mergedFavorites));
+                _applyLivePriceSyncPayload(payload?.live_price || {});
+            } catch (err) {
+                console.warn('remote web config load failed', err);
+            }
+        }
+
+        async function restoreApiKeySession() {
+            if (isLocalDashboardMode()) {
+                setAuthStatus({ authenticated: false });
+                return;
+            }
+            const stored = getStoredApiKey();
+            if (!stored) {
+                setAuthStatus({ authenticated: false });
+                return;
+            }
+            try {
+                const response = await apiFetch('/api/v1/auth/key-login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ api_key: stored })
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const payload = await response.json();
+                authState = { authenticated: true, user: payload.user_scope || payload.user || '', apiKey: stored };
+                setAuthStatus(payload || {});
+                await loadRemoteUserWebConfig();
+            } catch {
+                logoutApiKey();
+            }
+        }
+
+        function updateTrackerManageControls(canManage) {
+            trackerCanManage = !!canManage;
+            const deleteClosedBtn = document.getElementById('trackerDeleteClosedBtn');
+            const clearBtn = document.getElementById('trackerClearBtn');
+            if (deleteClosedBtn) deleteClosedBtn.style.display = trackerCanManage ? '' : 'none';
+            if (clearBtn) clearBtn.style.display = trackerCanManage ? '' : 'none';
+        }
+
+        function updateTrackerSortHeaders() {
+            document.querySelectorAll('th[data-tracker-col]').forEach((th) => {
+                const col = String(th.getAttribute('data-tracker-col') || '');
+                const base = String(th.textContent || '').replace(/\s+[▲▼]$/, '');
+                if (col === trackerSortColumn) {
+                    th.textContent = `${base} ${trackerSortDirection === 'asc' ? '▲' : '▼'}`;
+                } else {
+                    th.textContent = base;
+                }
+            });
+        }
+
+        function trackerSortValue(row, column) {
+            const value = row?.[column];
+            switch (column) {
+                case 'buy':
+                case 'sell':
+                case 'qty':
+                case 'profit_unit':
+                case 'est_profit':
+                case 'roi_pct':
+                case 'ts':
+                    return Number(value || 0);
+                default:
+                    return String(value || '').toLowerCase();
+            }
+        }
+
+        function renderTrackerRows(payload) {
+            trackerCache = Array.isArray(payload?.rows) ? payload.rows : [];
+            const body = document.getElementById('trackerRows');
+            const meta = document.getElementById('trackerMeta');
+            const query = String(document.getElementById('trackerItemFilter')?.value || '').trim().toLowerCase();
+            if (!body) return;
+            body.innerHTML = '';
+            const summary = payload?.summary || {};
+            _flipTrackerLastSummary = summary;
+            updateTrackerManageControls(payload?.can_manage || isLocalDashboardMode());
+            if (meta) {
+                if (payload?.authenticated) {
+                    meta.textContent = `Tracking ${summary.count || 0} rows • Profit ${fmt(summary.total_profit || 0)} gp • Avg ROI ${(Number(summary.avg_roi || 0)).toFixed(2)}%`;
+                } else {
+                    meta.textContent = `Tracking ${summary.count || 0} local rows • Profit ${fmt(summary.total_profit || 0)} gp • Avg ROI ${(Number(summary.avg_roi || 0)).toFixed(2)}%`;
+                }
+            }
+            const filteredRows = query
+                ? trackerCache.filter((r) => String(r?.name || '').toLowerCase().includes(query))
+                : trackerCache;
+            const sortedRows = filteredRows.slice().sort((a, b) => {
+                const left = trackerSortValue(a, trackerSortColumn);
+                const right = trackerSortValue(b, trackerSortColumn);
+                if (typeof left === 'number' && typeof right === 'number') {
+                    return trackerSortDirection === 'asc' ? left - right : right - left;
+                }
+                if (left < right) return trackerSortDirection === 'asc' ? -1 : 1;
+                if (left > right) return trackerSortDirection === 'asc' ? 1 : -1;
+                return 0;
+            });
+            updateTrackerSortHeaders();
+
+            if (!sortedRows.length) {
+                body.innerHTML = `<tr><td colspan="13" class="small">${isLocalDashboardMode() ? 'No tracked flips found in local DB yet.' : 'No synced tracked flips found for this API key yet.'}</td></tr>`;
+                return;
+            }
+            for (const row of sortedRows) {
+                const itemName = String(row?.name || 'Unknown');
+                const href = '/item/' + encodeURIComponent(itemName);
+                const ts = Number(row?.ts || 0);
+                const dateText = ts > 0 ? new Date(ts * 1000).toLocaleString() : '—';
+                const statusText = String(row?.status || 'open');
+                const rowId = Number(row?.id || 0);
+                const nextStatus = statusText === 'closed' ? 'open' : 'closed';
+                const actionLabel = nextStatus === 'closed' ? 'Close' : 'Reopen';
+                const actionHtml = trackerCanManage && rowId > 0
+                    ? `<div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+                            <button type="button" onclick="setTrackerRowStatus(${rowId}, ${JSON.stringify(nextStatus)})">${actionLabel}</button>
+                            <button type="button" onclick="deleteTrackerRow(${rowId})">Delete</button>
+                       </div>`
+                    : '<span class="small">Read only</span>';
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${itemName}</td>
+                    <td>${statusText}</td>
+                    <td class="mono">${fmt(row?.buy || 0)}</td>
+                    <td class="mono">${fmt(row?.sell || 0)}</td>
+                    <td class="mono">${fmt(row?.qty || 0)}</td>
+                    <td class="mono">${fmt(row?.profit_unit || 0)}</td>
+                    <td class="mono">${fmt(row?.est_profit || 0)}</td>
+                    <td class="mono">${Number(row?.roi_pct || 0).toFixed(2)}%</td>
+                    <td>${row?.timeframe || '—'}</td>
+                    <td>${row?.notes || ''}</td>
+                    <td>${dateText}</td>
+                    <td><a href="${href}"><button type="button">Open</button></a></td>
+                    <td>${actionHtml}</td>
+                `;
+                body.appendChild(tr);
+            }
+        }
+
+        async function manageTrackerRows(action, ids, extraPayload) {
+            const meta = document.getElementById('trackerMeta');
+            try {
+                const payload = Object.assign({ action, ids: Array.isArray(ids) ? ids : [] }, extraPayload || {});
+                const result = await fetchJson('/api/v1/local/flip-tracker/manage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                renderTrackerRows(result || {});
+                if (meta) meta.textContent = `Tracker updated • ${fmt(result?.rows_changed || 0)} row(s) changed`;
+            } catch (err) {
+                if (meta) meta.textContent = `Tracker update failed (${err?.message || err})`;
+                throw err;
+            }
+        }
+
+        async function setTrackerRowStatus(rowId, status) {
+            if (!trackerCanManage || !rowId) return;
+            await manageTrackerRows('set_status', [rowId], { status });
+        }
+
+        async function deleteTrackerRow(rowId) {
+            if (!trackerCanManage || !rowId) return;
+            if (!window.confirm('Delete this tracker row?')) return;
+            await manageTrackerRows('delete', [rowId]);
+        }
+
+        async function deleteClosedTrackerRows() {
+            if (!trackerCanManage) return;
+            if (!window.confirm('Delete all closed tracker rows?')) return;
+            await manageTrackerRows('delete_closed', []);
+        }
+
+        async function clearAllTrackerRows() {
+            if (!trackerCanManage) return;
+            if (!window.confirm('Delete all tracker rows? This cannot be undone.')) return;
+            await manageTrackerRows('clear_all', []);
+        }
+
+        function openTrackingForItem(itemName) {
+            const trackerFilter = document.getElementById('trackerItemFilter');
+            if (trackerFilter) trackerFilter.value = String(itemName || '').trim();
+            const trackingBtn = document.querySelector('.dash-tab[data-target="tracking"]');
+            setPane('tracking', trackingBtn);
+            refreshTrackerData();
+        }
+
+        async function refreshTrackerData() {
+            const filter = String(document.getElementById('trackerStatusFilter')?.value || 'all').trim().toLowerCase();
+            try {
+                const payload = await fetchJson(`/api/v1/local/flip-tracker?status=${encodeURIComponent(filter)}&limit=1000`);
+                renderTrackerRows(payload || {});
+            } catch (err) {
+                const body = document.getElementById('trackerRows');
+                const meta = document.getElementById('trackerMeta');
+                updateTrackerManageControls(false);
+                if (meta) meta.textContent = `Tracker failed (${err?.message || err})`;
+                if (body) body.innerHTML = `<tr><td colspan="13" class="small">${isLocalDashboardMode() ? 'Tracker request failed.' : 'Login with your API key to load synced tracker data.'}</td></tr>`;
+            }
+        }
+
+        async function syncTrackerToServer() {
+            const meta = document.getElementById('trackerMeta');
+            if (!isLocalDashboardMode()) {
+                if (meta) meta.textContent = 'Tracker sync only runs from local dashboard.';
+                return;
+            }
+            if (meta) meta.textContent = 'Syncing local app state to VPS...';
+            try {
+                const favorites = JSON.parse(localStorage.getItem('ryurex_lp_favorites') || '[]');
+                const webStatePayload = {
+                    favorites: Array.isArray(favorites) ? favorites : [],
+                    live_price: _collectLivePriceSyncPayload(),
+                };
+                const [trackerPayload, webConfigPayload] = await Promise.all([
+                    fetchJson('/api/v1/local/flip-tracker/sync', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                    }),
+                    fetchJson('/api/v1/local/web-config/sync', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(webStatePayload),
+                    })
+                ]);
+                if (meta) meta.textContent = `Synced VPS: tracker ${fmt(trackerPayload?.rows_upserted || 0)} / ${fmt(trackerPayload?.rows_total || 0)} rows • favorites ${fmt(webConfigPayload?.favorites_count || 0)}`;
+            } catch (err) {
+                if (meta) meta.textContent = `VPS sync failed (${err?.message || err})`;
+            } finally {
+                await refreshTrackerImportStatus();
+            }
+        }
+
+        function renderTrackerImportStatus(payload) {
+            const lastSyncNode = document.getElementById('trackerImportLastSync');
+            const rowsNode = document.getElementById('trackerImportRowsChanged');
+            const errorsNode = document.getElementById('trackerImportErrors');
+            if (!lastSyncNode || !rowsNode || !errorsNode) return;
+
+            const ts = Number(payload?.last_sync_ts || 0);
+            const rowsChanged = Number(payload?.rows_changed || 0);
+            const errors = Array.isArray(payload?.errors) ? payload.errors : [];
+
+            lastSyncNode.textContent = `Last sync: ${ts > 0 ? new Date(ts * 1000).toLocaleString() : '—'}`;
+            rowsNode.textContent = `Rows changed: ${fmt(rowsChanged)}`;
+            errorsNode.textContent = `Errors: ${errors.length}`;
+            errorsNode.title = errors.length ? errors.join('\n') : '';
+        }
+
+        async function refreshTrackerImportStatus() {
+            if (!isLocalDashboardMode()) return;
+            try {
+                const payload = await fetchJson('/api/v1/local/flip-tracker/sync-status');
+                renderTrackerImportStatus(payload || {});
+            } catch {
+                renderTrackerImportStatus({
+                    last_sync_ts: 0,
+                    rows_changed: 0,
+                    errors: ['Status unavailable'],
+                });
+            }
+        }
+
+        function setRemoteStatus(payload) {
+            const node = document.getElementById('remoteStatus');
+            if (!payload.configured) {
+                node.textContent = 'Remote: not configured (local-only)';
+                node.className = 'status-pill warn';
+                return;
+            }
+            if (payload.online) {
+                node.textContent = `Remote: online (${payload.latency_ms ?? '?'} ms)`;
+                node.className = 'status-pill ok';
+            } else {
+                node.textContent = 'Remote: offline (local still active)';
+                node.className = 'status-pill bad';
+            }
+        }
+
+        function setClientStatus(payload) {
+            const node = document.getElementById('clientStatus');
+            if (!payload || payload.connected === undefined) {
+                node.textContent = 'Client: unknown';
+                node.className = 'status-pill warn';
+                return;
+            }
+
+            const age = payload.last_seen_sec;
+            const tier = getClientStalenessTier(payload);
+            if (payload.connected) {
+                node.textContent = `Client: online (${age ?? 0}s ago, ${tier})`;
+                node.className = tier === 'fresh' ? 'status-pill ok' : 'status-pill warn';
+            } else {
+                if (age === null || age === undefined) {
+                    node.textContent = 'Client: offline (no data yet)';
+                } else {
+                    node.textContent = `Client: offline (${age}s since last, stale)`;
+                }
+                node.className = 'status-pill bad';
+            }
+        }
+
+        function getClientStalenessTier(payload) {
+            const age = Number(payload?.last_seen_sec ?? NaN);
+            const staleAfter = Number(payload?.stale_after_sec ?? NaN);
+            if (!Number.isFinite(age) || !Number.isFinite(staleAfter) || staleAfter <= 0) {
+                return 'unknown';
+            }
+            if (age <= staleAfter * 0.5) {
+                return 'fresh';
+            }
+            if (age <= staleAfter) {
+                return 'warn';
+            }
+            return 'stale';
+        }
+
+        async function fetchJson(url, options) {
+            const response = await apiFetch(url, options);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+            return response.json();
+        }
+
+        function renderSnapshotJobState(job) {
+            const statusNode = document.getElementById('snapshotSyncStatus');
+            const startBtn = document.getElementById('snapshotSyncBtn');
+            const cancelBtn = document.getElementById('snapshotSyncCancelBtn');
+            const state = String(job?.status || 'idle').toLowerCase();
+            const stage = String(job?.stage || 'idle');
+            const pct = Number(job?.progress_pct || 0);
+            const fetched = Number(job?.fetched_total || 0);
+            const snaps = Number(job?.snapshots_upserted || 0);
+            const hist = Number(job?.history_appended || 0);
+            const warns = Array.isArray(job?.errors) ? job.errors.length : 0;
+            const canStart = !(state === 'running' || state === 'cancelling');
+            const canCancel = state === 'running' || state === 'cancelling';
+
+            if (startBtn) startBtn.disabled = !canStart || snapshotSyncInFlight;
+            if (cancelBtn) cancelBtn.disabled = !canCancel;
+
+            if (!statusNode) return;
+            if (state === 'running' || state === 'cancelling') {
+                statusNode.textContent = `Snapshot sync: ${state} (${pct}% | ${stage})`;
+                return;
+            }
+            if (state === 'ok') {
+                statusNode.textContent = `Snapshot sync: done (${fetched} fetched, ${snaps} snapshots, ${hist} history, ${warns} warnings)`;
+                return;
+            }
+            if (state === 'cancelled') {
+                statusNode.textContent = `Snapshot sync: cancelled (${pct}% | ${stage})`;
+                return;
+            }
+            if (state === 'error') {
+                const msg = Array.isArray(job?.errors) && job.errors.length ? job.errors[0] : 'unknown';
+                statusNode.textContent = `Snapshot sync: failed (${msg})`;
+                return;
+            }
+            statusNode.textContent = 'Snapshot sync: idle';
+        }
+
+        async function pollSnapshotSyncJob() {
+            try {
+                const job = await fetchJson('/api/v1/local/snapshot-sync/jobs/current');
+                const currentStatus = String(job?.status || 'idle').toLowerCase();
+                const shouldRefresh =
+                    (lastSnapshotJobStatus === 'running' || lastSnapshotJobStatus === 'cancelling') &&
+                    (currentStatus === 'ok' || currentStatus === 'error' || currentStatus === 'cancelled');
+                renderSnapshotJobState(job || {});
+                if (shouldRefresh) {
+                    await refreshAll();
+                }
+                lastSnapshotJobStatus = currentStatus;
+            } catch (err) {
+                const statusNode = document.getElementById('snapshotSyncStatus');
+                if (statusNode) statusNode.textContent = `Snapshot sync: poll failed (${err?.message || err})`;
+            }
+        }
+
+        function ensureSnapshotJobPolling() {
+            if (snapshotJobPollTimer) return;
+            snapshotJobPollTimer = setInterval(pollSnapshotSyncJob, 1500);
+        }
+
+        async function startSnapshotSyncJob() {
+            if (snapshotSyncInFlight) return;
+            snapshotSyncInFlight = true;
+            const startBtn = document.getElementById('snapshotSyncBtn');
+            if (startBtn) startBtn.disabled = true;
+
+            try {
+                const mode = (document.getElementById('snapshotSyncMode')?.value || 'tracked').trim().toLowerCase();
+                const response = await fetch('/api/v1/local/snapshot-sync/jobs', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mode, max_items: 500, write_history: true })
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const payload = await response.json();
+                renderSnapshotJobState(payload?.job || {});
+                ensureSnapshotJobPolling();
+                await pollSnapshotSyncJob();
+            } catch (err) {
+                const statusNode = document.getElementById('snapshotSyncStatus');
+                if (statusNode) statusNode.textContent = `Snapshot sync: start failed (${err?.message || err})`;
+            } finally {
+                snapshotSyncInFlight = false;
+                await pollSnapshotSyncJob();
+            }
+        }
+
+        async function cancelSnapshotSyncJob() {
+            try {
+                const response = await fetch('/api/v1/local/snapshot-sync/jobs/current/cancel', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const payload = await response.json();
+                renderSnapshotJobState(payload?.job || {});
+                ensureSnapshotJobPolling();
+                await pollSnapshotSyncJob();
+            } catch (err) {
+                const statusNode = document.getElementById('snapshotSyncStatus');
+                if (statusNode) statusNode.textContent = `Snapshot sync: cancel failed (${err?.message || err})`;
+            }
+        }
+
+        function _optionalNumberInput(id) {
+            const node = document.getElementById(id);
+            if (!node) return null;
+            const raw = String(node.value || '').trim();
+            if (!raw.length) return null;
+            const parsed = Number(raw);
+            return Number.isFinite(parsed) ? parsed : null;
+        }
+
+        function toggleItemFilterPanel() {
+            const panel = document.getElementById('itemFilterPanel');
+            const btn = document.getElementById('itemFilterToggleBtn');
+            if (!panel || !btn) return;
+            const isOpen = panel.style.display === 'block';
+            panel.style.display = isOpen ? 'none' : 'block';
+            btn.textContent = isOpen ? 'Show Filters' : 'Hide Filters';
+        }
+
+        function resetItemFilters() {
+            const ids = [
+                'itemSearchInput', 'minBuyInput', 'maxBuyInput', 'minSellInput', 'maxSellInput',
+                'minSpreadInput', 'maxSpreadInput', 'minRoiInput', 'maxRoiInput',
+                'minSamplesInput', 'maxSamplesInput', 'minItemIdInput', 'maxItemIdInput'
+            ];
+            for (const id of ids) {
+                const node = document.getElementById(id);
+                if (node) node.value = '';
+            }
+            renderItems(itemCache);
+        }
+
+
+        function _filteredItems() {
+            const query = (document.getElementById('itemSearchInput')?.value || '').trim().toLowerCase();
+            const minBuy = _optionalNumberInput('minBuyInput');
+            const maxBuy = _optionalNumberInput('maxBuyInput');
+            const minSell = _optionalNumberInput('minSellInput');
+            const maxSell = _optionalNumberInput('maxSellInput');
+            const minSpread = _optionalNumberInput('minSpreadInput');
+            const maxSpread = _optionalNumberInput('maxSpreadInput');
+            const minRoi = _optionalNumberInput('minRoiInput');
+            const maxRoi = _optionalNumberInput('maxRoiInput');
+            const minSamples = _optionalNumberInput('minSamplesInput');
+            const maxSamples = _optionalNumberInput('maxSamplesInput');
+            const minItemId = _optionalNumberInput('minItemIdInput');
+            const maxItemId = _optionalNumberInput('maxItemIdInput');
+
+            return (itemCache || []).filter((row) => {
+                const itemName = String(row?.item_name || '').toLowerCase();
+                const itemIdTxt = String(row?.item_id || '');
+                const itemId = Number(row?.item_id || 0);
+                const buy = Number(row?.buy || 0);
+                const sell = Number(row?.sell || 0);
+                const spread = Number(row?.spread || (sell - buy) || 0);
+                const roi = Number(row?.roi_pct || (buy > 0 ? (spread / buy) * 100 : 0));
+                const samples = Number(row?.samples || 0);
+
+                if (query && !(itemName.includes(query) || itemIdTxt.includes(query))) return false;
+                if (minItemId !== null && itemId < minItemId) return false;
+                if (maxItemId !== null && itemId > maxItemId) return false;
+                if (minBuy !== null && buy < minBuy) return false;
+                if (maxBuy !== null && buy > maxBuy) return false;
+                if (minSell !== null && sell < minSell) return false;
+                if (maxSell !== null && sell > maxSell) return false;
+                if (minSpread !== null && spread < minSpread) return false;
+                if (maxSpread !== null && spread > maxSpread) return false;
+                if (minRoi !== null && roi < minRoi) return false;
+                if (maxRoi !== null && roi > maxRoi) return false;
+                if (minSamples !== null && samples < minSamples) return false;
+                if (maxSamples !== null && samples > maxSamples) return false;
+                return true;
+            });
+        }
+
+        function renderItems(items) {
+            itemCache = Array.isArray(items) ? items : [];
+            const filtered = _filteredItems();
+            const body = document.getElementById('itemRows');
+            const meta = document.getElementById('itemSearchMeta');
+            body.innerHTML = '';
+            if (meta) {
+                meta.textContent = `Showing ${filtered.length} / ${itemCache.length} items`;
+            }
+            if (!filtered || !filtered.length) {
+                body.innerHTML = '<tr><td colspan="9" class="small">No item snapshot data available yet.</td></tr>';
+                return;
+            }
+            for (const row of filtered) {
+                const tr = document.createElement('tr');
+                const itemName = row.item_name || '';
+                const href = '/item/' + encodeURIComponent(itemName);
+                const buy = Number(row.buy || 0);
+                const sell = Number(row.sell || 0);
+                const spread = Number(row.spread || (sell - buy) || 0);
+                const roi = Number(row.roi_pct || (buy > 0 ? (spread / buy) * 100 : 0));
+                tr.innerHTML = `
+                    <td class="mono">${fmt(row.item_id)}</td>
+                    <td>${itemName}</td>
+                    <td class="mono">${fmt(buy)}</td>
+                    <td class="mono">${fmt(sell)}</td>
+                    <td class="mono">${fmt(spread)}</td>
+                    <td class="mono">${roi.toFixed(2)}%</td>
+                    <td class="mono">${fmt(row.samples)}</td>
+                    <td><a href="${href}"><button type="button">View</button></a></td>
+                    <td><button type="button" onclick="openTrackingForItem(${JSON.stringify(itemName)})">Tracker</button></td>
+                `;
+                body.appendChild(tr);
+            }
+        }
+
+        async function ensureDashboardSearchPool() {
+            if (Array.isArray(itemCache) && itemCache.length >= 200) return itemCache;
+            try {
+                const payload = await fetchJson('/api/v1/local/dashboard-data?limit=500');
+                if (Array.isArray(payload?.items) && payload.items.length) {
+                    itemCache = payload.items;
+                }
+            } catch (err) {
+                console.warn('dashboard search pool refresh failed', err);
+            }
+            return itemCache;
+        }
+
+        function _escapeHtml(text) {
+            return String(text || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function dashboardSpriteUrl(itemId) {
+            const id = Number(itemId || 0);
+            if (!id || id <= 0) return '';
+            return `https://ryurexflipper.bond/icons/item/${id}.png`;
+        }
+
+        function getDashboardFavNames() {
+            try {
+                const raw = JSON.parse(localStorage.getItem('ryurex_lp_favorites') || '[]');
+                return Array.isArray(raw) ? raw : [];
+            } catch {
+                return [];
+            }
+        }
+
+        async function syncDashboardFavs(updated) {
+            localStorage.setItem('ryurex_lp_favorites', JSON.stringify(updated));
+            try {
+                await fetch('/api/v1/local/favorites', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ favorites: updated }),
+                });
+            } catch {}
+        }
+
+        async function toggleDashboardSearchFav(ev, name) {
+            ev.stopPropagation();
+            ev.preventDefault();
+            const lower = String(name || '').toLowerCase();
+            if (!lower) return;
+            const favs = getDashboardFavNames();
+            const updated = favs.some((f) => String(f || '').toLowerCase() === lower)
+                ? favs.filter((f) => String(f || '').toLowerCase() !== lower)
+                : [...favs, name];
+            await syncDashboardFavs(updated);
+            renderDashboardSearchDropdown(dashboardSearchHits, document.getElementById('dashSearchInput')?.value || '');
+        }
+
+        function hideDashboardSearchDropdown() {
+            const node = document.getElementById('dashSearchDropdown');
+            if (!node) return;
+            node.style.display = 'none';
+            dashboardSearchActiveIndex = -1;
+        }
+
+        function renderDashboardSearchDropdown(items, query) {
+            const node = document.getElementById('dashSearchDropdown');
+            if (!node) return;
+            dashboardSearchHits = Array.isArray(items) ? items : [];
+            if (!dashboardSearchHits.length) {
+                if (String(query || '').trim().length < 2) {
+                    hideDashboardSearchDropdown();
+                    return;
+                }
+                node.innerHTML = `<div class="dash-search-empty">No matches for "${_escapeHtml(query)}"</div>`;
+                node.style.display = 'block';
+                dashboardSearchActiveIndex = -1;
+                return;
+            }
+            const favSet = new Set(getDashboardFavNames().map((name) => String(name || '').toLowerCase()));
+            node.innerHTML = dashboardSearchHits.map((item, index) => {
+                const name = String(item?.name || 'Unknown');
+                const itemId = Number(item?.item_id || 0);
+                const sprite = dashboardSpriteUrl(itemId);
+                const spriteHtml = sprite
+                    ? `<img class="dash-search-icon" src="${sprite}" alt="" onerror="this.style.opacity='0'" />`
+                    : `<span class="dash-search-icon"></span>`;
+                const isFav = favSet.has(name.toLowerCase());
+                return `
+                    <div class="dash-search-item${index === dashboardSearchActiveIndex ? ' active' : ''}" data-index="${index}">
+                        ${spriteHtml}
+                        <span class="dash-search-label">
+                            <span class="dash-search-name">${_escapeHtml(name)}</span>
+                        </span>
+                        <span class="dash-search-meta">${itemId > 0 ? `ID ${fmt(itemId)}` : 'Item'}</span>
+                        <button class="dash-search-star${isFav ? ' starred' : ''}" data-name="${_escapeHtml(name)}" title="${isFav ? 'Remove from' : 'Add to'} Favorites">${isFav ? '⭐' : '☆'}</button>
+                    </div>
+                `;
+            }).join('');
+            node.querySelectorAll('.dash-search-item').forEach((el) => {
+                el.addEventListener('mousedown', (ev) => {
+                    ev.preventDefault();
+                    const idx = Number(el.dataset.index || -1);
+                    const hit = dashboardSearchHits[idx];
+                    const name = String(hit?.name || '').trim();
+                    if (!name) return;
+                    const input = document.getElementById('dashSearchInput');
+                    if (input) input.value = name;
+                    window.location.href = '/item/' + encodeURIComponent(name);
+                });
+            });
+            node.querySelectorAll('.dash-search-star').forEach((el) => {
+                el.addEventListener('mousedown', (ev) => toggleDashboardSearchFav(ev, String(el.dataset.name || '')));
+            });
+            node.style.display = 'block';
+        }
+
+        async function getDashboardSearchPool() {
+            if (Array.isArray(dashboardSearchPool) && dashboardSearchPool.length) {
+                return dashboardSearchPool;
+            }
+            await ensureDashboardSearchPool();
+            const merged = [];
+            const seen = new Set();
+            for (const row of (itemCache || [])) {
+                const name = String(row?.item_name || '').trim();
+                const itemId = Number(row?.item_id || 0);
+                const key = name.toLowerCase();
+                if (!name || seen.has(key)) continue;
+                seen.add(key);
+                merged.push({ name, item_id: itemId });
+            }
+            try {
+                const payload = await fetchJson('/api/v1/local/item-list');
+                const items = Array.isArray(payload?.items) ? payload.items : [];
+                for (const row of items) {
+                    const name = String(row?.name || '').trim();
+                    const itemId = Number(row?.item_id || 0);
+                    const key = name.toLowerCase();
+                    if (!name || seen.has(key)) continue;
+                    seen.add(key);
+                    merged.push({ name, item_id: itemId });
+                }
+            } catch (err) {
+                console.warn('dashboard search pool item-list fetch failed', err);
+            }
+            dashboardSearchPool = merged;
+            return dashboardSearchPool;
+        }
+
+        async function updateDashboardSearchDropdown() {
+            const input = document.getElementById('dashSearchInput');
+            const q = String(input?.value || '').trim().toLowerCase();
+            if (q.length < 2) {
+                hideDashboardSearchDropdown();
+                return;
+            }
+            const pool = await getDashboardSearchPool();
+            const exact = [];
+            const starts = [];
+            const ids = [];
+            const includes = [];
+            for (const item of pool) {
+                const name = String(item?.name || '');
+                const lower = name.toLowerCase();
+                const idText = String(item?.item_id || '');
+                if (lower === q) exact.push(item);
+                else if (lower.startsWith(q)) starts.push(item);
+                else if (idText.includes(q)) ids.push(item);
+                else if (lower.includes(q)) includes.push(item);
+            }
+            dashboardSearchActiveIndex = -1;
+            renderDashboardSearchDropdown([...exact, ...starts, ...ids, ...includes].slice(0, 12), q);
+        }
+
+        function bestDashboardItemMatch(query) {
+            const q = String(query || '').trim().toLowerCase();
+            if (!q) return '';
+            const pool = [];
+            for (const row of (itemCache || [])) {
+                const name = String(row?.item_name || '').trim();
+                if (name) pool.push(name);
+            }
+            const uniq = Array.from(new Set(pool));
+            return uniq.find((n) => n.toLowerCase() === q)
+                || uniq.find((n) => n.toLowerCase().startsWith(q))
+                || uniq.find((n) => n.toLowerCase().includes(q))
+                || '';
+        }
+
+        async function dashOpenSearch() {
+            const q = (document.getElementById('dashSearchInput')?.value || '').trim();
+            if (!q) return;
+            await ensureDashboardSearchPool();
+            const best = bestDashboardItemMatch(q);
+            if (best) {
+                window.location.href = '/item/' + encodeURIComponent(best);
+                return;
+            }
+            try {
+                const payload = await fetchJson('/api/v1/local/item-list');
+                const items = Array.isArray(payload?.items) ? payload.items : [];
+                const query = q.toLowerCase();
+                const hit = items.find((it) => String(it?.name || '').toLowerCase() === query)
+                    || items.find((it) => String(it?.name || '').toLowerCase().startsWith(query))
+                    || items.find((it) => String(it?.name || '').toLowerCase().includes(query));
+                if (hit?.name) {
+                    window.location.href = '/item/' + encodeURIComponent(String(hit.name));
+                    return;
+                }
+            } catch (err) {
+                console.warn('dashboard item-list lookup failed', err);
+            }
+            window.location.href = '/item/' + encodeURIComponent(q);
+        }
+        document.getElementById('dashSearchInput')?.addEventListener('keydown', e => {
+            if (e.key === 'Enter') dashOpenSearch();
+        });
+
+        async function refreshAll() {
+            const results = await Promise.allSettled([
+                fetchJson('/api/v1/local/dashboard-data?limit=120'),
+                fetchJson('/api/v1/local/remote-status'),
+                fetchJson('/api/v1/local/branding'),
+                fetchJson('/api/v1/local/client-status')
+            ]);
+
+            let successCount = 0;
+            const [dashR, remoteR, brandR, clientR] = results;
+
+            if (dashR.status === 'fulfilled') {
+                const dash = dashR.value;
+                const hidden = !!dash.private_data_hidden;
+                document.getElementById('mainProfit').textContent = hidden ? 'Locked' : `${fmt(dash.profit_split?.main?.profit_gp)} gp`;
+                document.getElementById('mainCount').textContent = hidden ? 'Login with API key' : `${fmt(dash.profit_split?.main?.count)} flips`;
+                document.getElementById('lbProfit').textContent = hidden ? 'Locked' : `${fmt(dash.profit_split?.leaderboard?.profit_gp)} gp`;
+                document.getElementById('lbCount').textContent = hidden ? 'Private tracker data' : `${fmt(dash.profit_split?.leaderboard?.count)} closed`;
+                renderItems(dash.items || []);
+                successCount += 1;
+            }
+
+            if (remoteR.status === 'fulfilled') {
+                setRemoteStatus(remoteR.value);
+                successCount += 1;
+            }
+
+            if (clientR.status === 'fulfilled') {
+                setClientStatus(clientR.value);
+                successCount += 1;
+            }
+
+            if (brandR.status === 'fulfilled') {
+                renderBranding(brandR.value || {});
+                if (isLocalDashboardMode()) {
+                    setDiscordStatus(brandR.value || {});
+                }
+                successCount += 1;
+            }
+
+            await refreshTrackerData();
+            await refreshTrackerImportStatus();
+
+            if (successCount > 0) {
+                if (successCount === results.length) {
+                    document.getElementById('lastUpdated').textContent = `Last update: ${new Date().toLocaleTimeString()}`;
+                } else {
+                    document.getElementById('lastUpdated').textContent = `Last update: partial (${successCount}/${results.length})`;
+                }
+            } else {
+                document.getElementById('lastUpdated').textContent = 'Last update: failed (local server unavailable)';
+            }
+        }
+
+        function toggleAuto() {
+            autoOn = !autoOn;
+            const autoBtn = document.getElementById('autoBtn');
+            if (autoBtn) {
+                autoBtn.textContent = `Auto: ${autoOn ? 'ON' : 'OFF'}`;
+            }
+            if (timer) clearInterval(timer);
+            if (autoOn) timer = setInterval(refreshAll, 8000);
+        }
+
+        window.addEventListener('hashchange', setPaneFromHash);
+        window.addEventListener('DOMContentLoaded', () => {
+            applyDashboardMode();
+            restoreApiKeySession();
+            const dashSearch = document.getElementById('dashSearchInput');
+            if (dashSearch) {
+                dashSearch.addEventListener('input', updateDashboardSearchDropdown);
+                dashSearch.addEventListener('focus', () => {
+                    if (String(dashSearch.value || '').trim().length >= 2) {
+                        updateDashboardSearchDropdown();
+                    }
+                });
+                dashSearch.addEventListener('blur', () => setTimeout(hideDashboardSearchDropdown, 140));
+                dashSearch.addEventListener('keydown', (ev) => {
+                    const total = dashboardSearchHits.length;
+                    if (ev.key === 'ArrowDown' && total > 0) {
+                        ev.preventDefault();
+                        dashboardSearchActiveIndex = Math.min(total - 1, dashboardSearchActiveIndex + 1);
+                        renderDashboardSearchDropdown(dashboardSearchHits, dashSearch.value || '');
+                        return;
+                    }
+                    if (ev.key === 'ArrowUp' && total > 0) {
+                        ev.preventDefault();
+                        dashboardSearchActiveIndex = Math.max(0, dashboardSearchActiveIndex - 1);
+                        renderDashboardSearchDropdown(dashboardSearchHits, dashSearch.value || '');
+                        return;
+                    }
+                    if (ev.key === 'Enter' && dashboardSearchActiveIndex >= 0 && dashboardSearchHits[dashboardSearchActiveIndex]) {
+                        ev.preventDefault();
+                        const hit = dashboardSearchHits[dashboardSearchActiveIndex];
+                        const name = String(hit?.name || '').trim();
+                        if (name) {
+                            window.location.href = '/item/' + encodeURIComponent(name);
+                        }
+                        return;
+                    }
+                    if (ev.key === 'Escape') {
+                        hideDashboardSearchDropdown();
+                    }
+                });
+            }
+            const search = document.getElementById('itemSearchInput');
+            if (search) {
+                search.addEventListener('input', async () => {
+                    if (String(search.value || '').trim()) {
+                        await ensureDashboardSearchPool();
+                    }
+                    renderItems(itemCache);
+                });
+                search.addEventListener('keydown', (ev) => {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        renderItems(itemCache);
+                    }
+                });
+            }
+                for (const id of [
+                    'minBuyInput', 'maxBuyInput', 'minSellInput', 'maxSellInput',
+                    'minSpreadInput', 'maxSpreadInput', 'minRoiInput', 'maxRoiInput',
+                    'minSamplesInput', 'maxSamplesInput', 'minItemIdInput', 'maxItemIdInput'
+                ]) {
+                    const node = document.getElementById(id);
+                    if (!node) continue;
+                    node.addEventListener('input', () => renderItems(itemCache));
+                }
+            document.getElementById('apiKeyInput')?.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter') {
+                    ev.preventDefault();
+                    submitApiKeyLogin();
+                }
+            });
+            document.querySelectorAll('th[data-tracker-col]').forEach((th) => {
+                th.addEventListener('click', () => {
+                    const col = String(th.getAttribute('data-tracker-col') || '').trim();
+                    if (!col) return;
+                    if (trackerSortColumn === col) {
+                        trackerSortDirection = trackerSortDirection === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        trackerSortColumn = col;
+                        trackerSortDirection = col === 'name' || col === 'status' || col === 'timeframe' || col === 'notes' ? 'asc' : 'desc';
+                    }
+                    renderTrackerRows({ rows: trackerCache, summary: _flipTrackerLastSummary || {}, can_manage: trackerCanManage });
+                });
+            });
+            document.getElementById('trackerStatusFilter')?.addEventListener('change', () => refreshTrackerData());
+            document.getElementById('trackerItemFilter')?.addEventListener('input', () => renderTrackerRows({ rows: trackerCache, summary: _flipTrackerLastSummary || {} }));
+        });
+        setPaneFromHash();
+        maybeShowVerifyToast();
+        refreshAll();
+        if (isLocalDashboardMode()) {
+            ensureSnapshotJobPolling();
+            pollSnapshotSyncJob();
+        }
+        timer = setInterval(refreshAll, 8000);
+    </script>
+
+<script>
+// --- LIVE PRICES NATIVE INJECTION SCRIPT ---
+(function(){
+    let itemDetails = [];
+    let itemDataArray = [];
+    let currentSortColumn = 'marginVolume';
+    let currentSortDirection = 'desc';
+    const requestHeaders = {}; // User-Agent header blocked by browser CORS
+
+    async function lpFetchItemDetails() {
+        const apiUrl = 'https://prices.runescape.wiki/api/v1/osrs/mapping';
+        try {
+            const response = await fetch(apiUrl, { headers: requestHeaders });
+            if (response.ok) itemDetails = await response.json();
+        } catch (e) {
+            console.error('Error fetching item details:', e);
+        }
+    }
+
+    function lpRound(number) {
+        if (number == null) return 'N/A';
+        const absNum = Math.abs(number);
+        let fNum;
+        if (absNum >= 1e9) return (number / 1e9).toFixed(2) + 'B';
+        if (absNum >= 1e6) return (number / 1e6).toFixed(2) + 'M';
+        if (absNum >= 1e3) return (number / 1e3).toFixed(1) + 'K';
+        return number.toLocaleString();
+    }
+
+    function lpFmtCommas(num) {
+        return num ? num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
+    }
+    
+    function lpStripCommas(str) { return str.replace(/,/g, ''); }
+
+    function lpTimeDiffStr(timestamp) {
+        const secondsAgo = Math.floor(Date.now() / 1000) - timestamp;
+        if (secondsAgo < 60) return secondsAgo + 's ago';
+        const min = Math.floor(secondsAgo / 60);
+        if (min < 60) return min + 'm ago';
+        const hr = Math.floor(min / 60);
+        if (hr < 24) return hr + 'h ago';
+        return Math.floor(hr / 24) + 'd ago';
+    }
+
+    function lpTimeDiffMin(timestamp) {
+        return Math.floor((Math.floor(Date.now() / 1000) - timestamp) / 60);
+    }
+
+    function lpDisplay(items) {
+        const body = document.getElementById('lp-item-body');
+        if (!body) return;
+        body.innerHTML = '';
+        const pageInfo = document.getElementById('lp-page-info');
+        const prevBtn = document.getElementById('lp-page-prev');
+        const nextBtn = document.getElementById('lp-page-next');
+        
+        if (currentSortColumn) {
+            items.sort((a, b) => {
+                let vA = a[currentSortColumn];
+                let vB = b[currentSortColumn];
+                if (vA == null) vA = '';
+                if (vB == null) vB = '';
+                if (typeof vA === 'number' && typeof vB === 'number') {
+                    return currentSortDirection === 'asc' ? vA - vB : vB - vA;
+                }
+                vA = vA.toString().toLowerCase();
+                vB = vB.toString().toLowerCase();
+                if (vA < vB) return currentSortDirection === 'asc' ? -1 : 1;
+                if (vA > vB) return currentSortDirection === 'asc' ? 1 : -1;
+                return 0;
+            });
+        }
+
+        lpLastFiltered = Array.isArray(items) ? items.slice() : [];
+        const total = lpLastFiltered.length;
+        const totalPages = Math.max(1, Math.ceil(total / lpPageSize));
+        if (lpCurrentPage > totalPages) lpCurrentPage = totalPages;
+        if (lpCurrentPage < 1) lpCurrentPage = 1;
+        const start = (lpCurrentPage - 1) * lpPageSize;
+        const pageItems = lpLastFiltered.slice(start, start + lpPageSize);
+        if (pageInfo) pageInfo.textContent = `Page ${lpCurrentPage} / ${totalPages} (${total.toLocaleString()} items)`;
+        if (prevBtn) prevBtn.disabled = lpCurrentPage <= 1;
+        if (nextBtn) nextBtn.disabled = lpCurrentPage >= totalPages;
+
+        for (let i = 0; i < pageItems.length; i++) {
+            const it = pageItems[i];
+            const tr = document.createElement('tr');
+            
+            const mc = it.margin >= 0 ? 'var(--ok)' : 'var(--bad)';
+            const pc = it.potentialProfit >= 0 ? 'var(--ok)' : 'var(--bad)';
+            const mvc = it.marginVolume >= 0 ? 'var(--ok)' : 'var(--bad)';
+
+            tr.innerHTML = `
+                <td><img src="${it.imageUrl}" alt="item" style="max-width:32px; max-height:32px; object-fit:contain;"></td>
+                <td style="font-weight:600;"><a style="color:var(--text); text-decoration:none;" href="/item/${encodeURIComponent(it.itemName)}">${it.itemName}</a><span onclick="toggleFav(this.getAttribute('data-item'))" data-item="${it.itemName.replace(/\"/g, '&quot;')}" style="cursor:pointer; margin-left:5px; font-size:18px; color:${JSON.parse(localStorage.getItem('ryurex_lp_favorites')||'[]').includes(it.itemName) ? 'gold' : 'gray'};">&#9733;</span></td>
+                <td class="mono">${lpFmtCommas(it.instabuyPrice)}</td>
+                <td class="mono">${lpFmtCommas(it.instasellPrice)}</td>
+                <td class="small">${it.highTimeFormatted}</td>
+                <td class="small">${it.lowTimeFormatted}</td>
+                <td class="mono" style="color:${mc}; font-weight:bold;">${lpRound(it.margin)}</td>
+                <td class="mono" style="color:${pc};">${lpRound(it.potentialProfit)}</td>
+                <td class="mono" style="color:${mvc};">${lpRound(it.marginVolume)}</td>
+                <td class="mono">${lpRound(it.totalVolume)}</td>
+                <td class="mono">${lpFmtCommas(it.limit)}</td>
+                <td class="mono">${lpFmtCommas(it.highAlchValue)}</td>
+            `;
+            body.appendChild(tr);
+        }
+    }
+
+    function lpFilter() {
+        const term = (document.getElementById('lp-search-input').value || '').trim().toLowerCase();
+        let f = itemDataArray;
+        
+        if (term) f = f.filter(it => it.itemName.toLowerCase().includes(term));
+        
+        const getVal = id => parseFloat(lpStripCommas(document.getElementById(id).value));
+        const mib = getVal('minInstabuy'), mab = getVal('maxInstabuy');
+        const mis = getVal('minInstasell'), mas = getVal('maxInstasell');
+        const mim = getVal('minMargin'), mam = getVal('maxMargin');
+        const mip = getVal('minProfit'), map = getVal('maxProfit');
+        const miv = getVal('minVolume'), mav = getVal('maxVolume');
+        const mil = getVal('minLimit'), mal = getVal('maxLimit');
+        const miht= getVal('minHighTime'), maht= getVal('maxHighTime');
+        const milt= getVal('minLowTime'), malt= getVal('maxLowTime');
+        const mimv= getVal('minMarginVolume'), mamv= getVal('maxMarginVolume');
+
+        f = f.filter(it => {
+            if (!isNaN(mib) && it.instabuyPrice < mib) return false;
+            if (!isNaN(mab) && it.instabuyPrice > mab) return false;
+            if (!isNaN(mis) && it.instasellPrice < mis) return false;
+            if (!isNaN(mas) && it.instasellPrice > mas) return false;
+            if (!isNaN(mim) && it.margin < mim) return false;
+            if (!isNaN(mam) && it.margin > mam) return false;
+            if (!isNaN(mip) && it.potentialProfit < mip) return false;
+            if (!isNaN(map) && it.potentialProfit > map) return false;
+            if (!isNaN(miv) && it.totalVolume < miv) return false;
+            if (!isNaN(mav) && it.totalVolume > mav) return false;
+            if (!isNaN(mil) && it.limit < mil) return false;
+            if (!isNaN(mal) && it.limit > mal) return false;
+            if (!isNaN(mimv) && it.marginVolume < mimv) return false;
+            if (!isNaN(mamv) && it.marginVolume > mamv) return false;
+
+            const ht = lpTimeDiffMin(it.highTime);
+            if (!isNaN(miht) && ht < miht) return false;
+            if (!isNaN(maht) && ht > maht) return false;
+            
+            const lt = lpTimeDiffMin(it.lowTime);
+            if (!isNaN(milt) && lt < milt) return false;
+            if (!isNaN(malt) && lt > malt) return false;
+            
+            const preset = document.getElementById('preset-dropdown')?.value;
+            if (preset === 'favorites') {
+                const favs = JSON.parse(localStorage.getItem('ryurex_lp_favorites') || '[]');
+                if (!favs.includes(it.itemName)) return false;
+            }
+            return true;
+        });
+
+        lpCurrentPage = 1;
+        lpDisplay(f);
+    }
+
+    function lpPrevPage() {
+        lpCurrentPage = Math.max(1, lpCurrentPage - 1);
+        lpDisplay(Array.isArray(lpLastFiltered) ? lpLastFiltered.slice() : []);
+    }
+
+    function lpNextPage() {
+        const total = Array.isArray(lpLastFiltered) ? lpLastFiltered.length : 0;
+        const totalPages = Math.max(1, Math.ceil(total / lpPageSize));
+        lpCurrentPage = Math.min(totalPages, lpCurrentPage + 1);
+        lpDisplay(Array.isArray(lpLastFiltered) ? lpLastFiltered.slice() : []);
+    }
+
+    async function lpFetchPrices() {
+        try {
+            const [lr, vr] = await Promise.all([
+                fetch('https://prices.runescape.wiki/api/v1/osrs/latest', { headers: requestHeaders }),
+                fetch('https://prices.runescape.wiki/api/v1/osrs/24h', { headers: requestHeaders })
+            ]);
+            if (!lr.ok || !vr.ok) return;
+            const ld = await lr.json(), vd = await vr.json();
+            
+            itemDataArray = [];
+            for (const detail of itemDetails) {
+                if (!detail || !detail.id) continue;
+                const id = detail.id;
+                const info = ld.data[id];
+                const vol = vd.data[id];
+                
+                if (info && vol) {
+                    const tv = (vol.highPriceVolume || 0) + (vol.lowPriceVolume || 0);
+                    const ib = info.high || 0;
+                    const is_ = info.low || 0;
+                    let tax = 0;
+                    if (ib >= 50) { tax = Math.min(Math.floor(ib * 0.02), 5000000); }
+                    const m = (ib - tax) - is_;
+                    const iconName = (detail.icon || detail.name || '').replace(/\s+/g, '_');
+                    
+                    itemDataArray.push({
+                        itemName: detail.name || String(id),
+                        itemId: id,
+                        imageUrl: `https://oldschool.runescape.wiki/images/${iconName}`,
+                        instabuyPrice: ib,
+                        instasellPrice: is_,
+                        highTime: info.highTime || 0,
+                        lowTime: info.lowTime || 0,
+                        highTimeFormatted: lpTimeDiffStr(info.highTime || 0),
+                        lowTimeFormatted: lpTimeDiffStr(info.lowTime || 0),
+                        margin: m,
+                        potentialProfit: m * (detail.limit || 0),
+                        marginVolume: m * tv,
+                        totalVolume: tv,
+                        limit: detail.limit || 0,
+                        highAlchValue: detail.highalch || 0,
+                        taxValue: tax
+                    });
+                }
+            }
+            lpFilter();
+        } catch(e) { console.error(e); }
+    }
+
+    async function lpInit() {
+        // Sync favorites from config API → localStorage before loading prices
+        try {
+            const fr = await fetch('/api/v1/local/favorites');
+            if (fr.ok) {
+                const fd = await fr.json();
+                const apiNames = Array.isArray(fd.favorites) ? fd.favorites : [];
+                if (apiNames.length > 0) {
+                    const localFavs = JSON.parse(localStorage.getItem('ryurex_lp_favorites') || '[]');
+                    // Merge: union of API + local
+                    const merged = Array.from(new Set([...apiNames, ...localFavs]));
+                    localStorage.setItem('ryurex_lp_favorites', JSON.stringify(merged));
+                }
+            }
+        } catch(e) { /* offline ok */ }
+        await loadRemoteUserWebConfig();
+        await lpFetchItemDetails();
+        await lpFetchPrices();
+        setInterval(lpFetchPrices, 15000);
+    }
+
+    function toggleFav(itemName) {
+        if (!itemName) return;
+        const favs = JSON.parse(localStorage.getItem('ryurex_lp_favorites') || '[]');
+        let newFavs;
+        if (favs.includes(itemName)) {
+            newFavs = favs.filter(n => n !== itemName);
+        } else {
+            newFavs = [...favs, itemName];
+        }
+        localStorage.setItem('ryurex_lp_favorites', JSON.stringify(newFavs));
+        // Sync to config API (fire and forget)
+        fetch('/api/v1/local/favorites', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ favorites: newFavs }),
+        }).catch(() => {});
+        // Re-display to update star color
+        lpFilter();
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        const btnFilt = document.getElementById('filter-button');
+        if(btnFilt) {
+            btnFilt.addEventListener('click', () => {
+                const p = document.getElementById('filter-panel');
+                if(p.style.display === 'none'){ p.style.display='block'; btnFilt.innerText='Hide Filters'; }
+                else { p.style.display='none'; btnFilt.innerText='Show Filters'; }
+            });
+        }
+        
+        document.getElementById('lp-search-input')?.addEventListener('input', lpFilter);
+        
+        const resetFn = () => {
+            Array.from(document.querySelectorAll('.lp-num')).forEach(i => i.value='');
+            const d = document.getElementById('preset-dropdown');
+            if(d) d.value='';
+            lpFilter();
+        };
+        document.getElementById('reset-filters')?.addEventListener('click', resetFn);
+        document.getElementById('reset-filters-outside')?.addEventListener('click', resetFn);
+        
+        document.getElementById('preset-dropdown')?.addEventListener('change', e => {
+            if(['highVolume', 'hotVolume'].includes(e.target.value)) {
+                resetFn();
+                document.getElementById('minVolume').value='10,000';
+                document.getElementById('maxInstabuy').value='10,000,000';
+                document.getElementById('maxInstasell').value='10,000,000';
+                document.getElementById('maxHighTime').value='5';
+                document.getElementById('maxLowTime').value='5';
+                document.getElementById('preset-dropdown').value=e.target.value;
+                lpFilter();
+            } else if(['highestMargins', 'highMargin'].includes(e.target.value)) {
+                resetFn();
+                document.getElementById('minMargin').value='1,000,000';
+                document.getElementById('minVolume').value='500';
+                document.getElementById('minProfit').value='3,000,000';
+                document.getElementById('preset-dropdown').value=e.target.value;
+                lpFilter();
+            } else if(e.target.value === 'geLimits') {
+                resetFn();
+                document.getElementById('minLimit').value='1,000';
+                document.getElementById('minVolume').value='5,000';
+                document.getElementById('maxHighTime').value='15';
+                document.getElementById('maxLowTime').value='15';
+                document.getElementById('preset-dropdown').value='geLimits';
+                lpFilter();
+            } else if(e.target.value === 'trendingHeuristic') {
+                resetFn();
+                document.getElementById('minVolume').value='15,000';
+                document.getElementById('minMargin').value='25,000';
+                document.getElementById('minMarginVolume').value='200,000,000';
+                document.getElementById('maxHighTime').value='20';
+                document.getElementById('maxLowTime').value='20';
+                document.getElementById('preset-dropdown').value='trendingHeuristic';
+                lpFilter();
+            } else if(e.target.value === 'suggestedHeuristic') {
+                resetFn();
+                document.getElementById('minVolume').value='8,000';
+                document.getElementById('minProfit').value='400,000';
+                document.getElementById('maxInstabuy').value='20,000,000';
+                document.getElementById('preset-dropdown').value='suggestedHeuristic';
+                lpFilter();
+            } else if(e.target.value === 'newHeuristic') {
+                resetFn();
+                document.getElementById('minVolume').value='3,000';
+                document.getElementById('minMargin').value='15,000';
+                document.getElementById('minProfit').value='250,000';
+                document.getElementById('maxInstabuy').value='5,000,000';
+                document.getElementById('preset-dropdown').value='newHeuristic';
+                lpFilter();
+            } else if(e.target.value === 'varlamoreHeuristic') {
+                resetFn();
+                document.getElementById('minVolume').value='2,000';
+                document.getElementById('minMargin').value='30,000';
+                document.getElementById('minProfit').value='500,000';
+                document.getElementById('maxInstabuy').value='50,000,000';
+                document.getElementById('preset-dropdown').value='varlamoreHeuristic';
+                lpFilter();
+            } else if(e.target.value === 'pennyFlips') {
+                resetFn();
+                document.getElementById('maxInstabuy').value='10,000';
+                document.getElementById('maxInstasell').value='10,000';
+                document.getElementById('minVolume').value='25,000';
+                document.getElementById('minRoi').value='10';
+                document.getElementById('preset-dropdown').value='pennyFlips';
+                lpFilter();
+            } else if(e.target.value === 'favorites') {
+                resetFn();
+                document.getElementById('preset-dropdown').value='favorites';
+                lpFilter();
+            }
+        });
+        
+        document.querySelectorAll('th[data-lp-col]').forEach(th => {
+            th.addEventListener('click', e => {
+                const col = e.target.getAttribute('data-lp-col');
+                if(!col) return;
+                if(currentSortColumn === col) {
+                    currentSortDirection = currentSortDirection === 'asc' ? 'desc' : 'asc';
+                } else {
+                    currentSortColumn = col;
+                    currentSortDirection = 'desc';
+                }
+                lpFilter();
+            });
+        });
+        
+        Array.from(document.querySelectorAll('.lp-num')).forEach(inp => {
+            inp.addEventListener('input', () => {
+                let v = inp.value.replace(/[^0-9]/g, '');
+                if(!isNaN(v) && v!=='') inp.value = lpFmtCommas(v);
+                lpFilter();
+            });
+        });
+
+        document.getElementById('lp-page-prev')?.addEventListener('click', lpPrevPage);
+        document.getElementById('lp-page-next')?.addEventListener('click', lpNextPage);
+        
+        setTimeout(lpInit, 1000);
+    });
+})();
+</script>
+
+</body>
+</html>

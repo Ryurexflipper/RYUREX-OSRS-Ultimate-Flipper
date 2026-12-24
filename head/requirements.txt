@@ -1,0 +1,10 @@
+# ryurex-v3 head runtime dependencies.
+#
+# head/api/app.py runs on FastAPI + uvicorn; everything else it needs is in the
+# Python standard library (sqlite3, urllib, hmac, hashlib, threading).
+# Pinned to the same known-good versions as gui/requirements.txt.
+
+fastapi==0.162.0
+uvicorn==0.54.0
+# CA bundle for the head's own HTTPS calls (remote key validation); see head/auth/service.py _tls_context.
+certifi>=2024.2.2

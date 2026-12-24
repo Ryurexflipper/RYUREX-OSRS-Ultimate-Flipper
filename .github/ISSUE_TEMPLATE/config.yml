@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://discord.gg/kYqgq2uDvB
+    about: Ask in the Discord server.
+  - name: RuneLite plugin
+    url: https://github.com/Ryurexflipper/ryurexflipper-runelite-plugin/issues
+    about: Report plugin problems in the plugin repository.

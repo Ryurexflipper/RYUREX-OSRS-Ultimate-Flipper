@@ -1,0 +1,219 @@
+{
+  "generated": "2026-10-24",
+  "days": 7.0,
+  "snapshots": 1011,
+  "top": 10,
+  "source": "1m",
+  "holds": {
+    "1h": {
+      "dump": {
+        "top": {
+          "picks": 2493,
+          "moments": 334,
+          "avgReturnPct": 0.18,
+          "ciPct": 0.87,
+          "medianPct": 3.33,
+          "winPct": 54
+        },
+        "random": {
+          "picks": 2468,
+          "moments": 334,
+          "avgReturnPct": -1.67,
+          "ciPct": 0.66,
+          "medianPct": 0.64,
+          "winPct": 51
+        },
+        "all": {
+          "picks": 20055,
+          "moments": 334,
+          "avgReturnPct": -2.05,
+          "ciPct": 0.26,
+          "medianPct": 0.0,
+          "winPct": 50
+        },
+        "null": {
+          "picks": 2493,
+          "moments": 334,
+          "avgReturnPct": -8.94,
+          "ciPct": 0.81,
+          "medianPct": -7.69,
+          "winPct": 20
+        }
+      },
+      "dip": {
+        "top": {
+          "picks": 634,
+          "moments": 294,
+          "avgReturnPct": 3.13,
+          "ciPct": 1.52,
+          "medianPct": 8.51,
+          "winPct": 63
+        },
+        "random": {
+          "picks": 775,
+          "moments": 306,
+          "avgReturnPct": 2.83,
+          "ciPct": 0.89,
+          "medianPct": 3.93,
+          "winPct": 61
+        },
+        "all": {
+          "picks": 3563,
+          "moments": 334,
+          "avgReturnPct": 2.52,
+          "ciPct": 0.45,
+          "medianPct": 4.34,
+          "winPct": 62
+        },
+        "null": {
+          "picks": 634,
+          "moments": 294,
+          "avgReturnPct": -3.17,
+          "ciPct": 1.55,
+          "medianPct": -2.66,
+          "winPct": 37
+        }
+      }
+    },
+    "4h": {
+      "dump": {
+        "top": {
+          "picks": 2450,
+          "moments": 328,
+          "avgReturnPct": 7.97,
+          "ciPct": 0.81,
+          "medianPct": 13.39,
+          "winPct": 80
+        },
+        "random": {
+          "picks": 2423,
+          "moments": 328,
+          "avgReturnPct": 2.78,
+          "ciPct": 0.9,
+          "medianPct": 3.17,
+          "winPct": 77
+        },
+        "all": {
+          "picks": 19717,
+          "moments": 328,
+          "avgReturnPct": 2.33,
+          "ciPct": 0.23,
+          "medianPct": 3.09,
+          "winPct": 75
+        },
+        "null": {
+          "picks": 2450,
+          "moments": 328,
+          "avgReturnPct": -5.63,
+          "ciPct": 1.08,
+          "medianPct": -5.11,
+          "winPct": 28
+        }
+      },
+      "dip": {
+        "top": {
+          "picks": 625,
+          "moments": 290,
+          "avgReturnPct": 8.03,
+          "ciPct": 1.35,
+          "medianPct": 11.93,
+          "winPct": 82
+        },
+        "random": {
+          "picks": 762,
+          "moments": 305,
+          "avgReturnPct": 6.33,
+          "ciPct": 0.79,
+          "medianPct": 7.2,
+          "winPct": 84
+        },
+        "all": {
+          "picks": 3508,
+          "moments": 328,
+          "avgReturnPct": 5.97,
+          "ciPct": 0.39,
+          "medianPct": 7.19,
+          "winPct": 82
+        },
+        "null": {
+          "picks": 625,
+          "moments": 290,
+          "avgReturnPct": -0.07,
+          "ciPct": 1.88,
+          "medianPct": 0.83,
+          "winPct": 52
+        }
+      }
+    },
+    "24h": {
+      "dump": {
+        "top": {
+          "picks": 2160,
+          "moments": 288,
+          "avgReturnPct": 11.88,
+          "ciPct": 0.69,
+          "medianPct": 14.29,
+          "winPct": 92
+        },
+        "random": {
+          "picks": 2074,
+          "moments": 288,
+          "avgReturnPct": 4.47,
+          "ciPct": 0.47,
+          "medianPct": 4.12,
+          "winPct": 87
+        },
+        "all": {
+          "picks": 17245,
+          "moments": 288,
+          "avgReturnPct": 4.67,
+          "ciPct": 0.23,
+          "medianPct": 3.97,
+          "winPct": 88
+        },
+        "null": {
+          "picks": 2160,
+          "moments": 288,
+          "avgReturnPct": -4.75,
+          "ciPct": 1.34,
+          "medianPct": -5.26,
+          "winPct": 30
+        }
+      },
+      "dip": {
+        "top": {
+          "picks": 547,
+          "moments": 255,
+          "avgReturnPct": 11.31,
+          "ciPct": 0.78,
+          "medianPct": 13.12,
+          "winPct": 93
+        },
+        "random": {
+          "picks": 678,
+          "moments": 268,
+          "avgReturnPct": 8.44,
+          "ciPct": 0.88,
+          "medianPct": 8.7,
+          "winPct": 94
+        },
+        "all": {
+          "picks": 3078,
+          "moments": 288,
+          "avgReturnPct": 7.75,
+          "ciPct": 0.32,
+          "medianPct": 8.24,
+          "winPct": 92
+        },
+        "null": {
+          "picks": 547,
+          "moments": 255,
+          "avgReturnPct": 0.45,
+          "ciPct": 1.87,
+          "medianPct": 0.43,
+          "winPct": 51
+        }
+      }
+    }
+  }
+}

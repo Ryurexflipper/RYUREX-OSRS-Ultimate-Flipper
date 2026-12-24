@@ -1,0 +1,73 @@
+# Ryurexflipper — robots.txt
+# AGPL-3.0-or-later open-source software. See LICENSE for source code terms.
+#
+# Crawling restrictions below apply to this hosted web interface only.
+# They do not restrict your rights under the AGPL-3.0-or-later source license.
+
+# Block all AI training, scraping, and model data-collection bots
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ChatGPT-User
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: Claude-Web
+Disallow: /
+
+User-agent: cohere-ai
+Disallow: /
+
+User-agent: PerplexityBot
+Disallow: /
+
+User-agent: Omgilibot
+Disallow: /
+
+User-agent: FacebookBot
+Disallow: /
+
+User-agent: Applebot-Extended
+Disallow: /
+
+User-agent: DataForSeoBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: ImagesiftBot
+Disallow: /
+
+User-agent: magpie-crawler
+Disallow: /
+
+# Allow standard search engine indexing (no sensitive routes)
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /_head/
+Disallow: /_next/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /_head/
+Disallow: /_next/
+
+# All other crawlers — allow public pages only
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /_head/
+Disallow: /_next/
+
+Sitemap: https://ryurexflipper.bond/sitemap.xml

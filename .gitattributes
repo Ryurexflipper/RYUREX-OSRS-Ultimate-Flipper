@@ -1,0 +1,6 @@
+# Files that Linux containers read need Linux line ends, also when Git on Windows converts text files.
+*.sh text eol=lf
+Dockerfile text eol=lf
+.env.example text eol=lf
+# cmd.exe needs Windows line ends.
+*.bat text eol=crlf

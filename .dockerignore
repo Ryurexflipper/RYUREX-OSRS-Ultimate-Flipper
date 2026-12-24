@@ -1,0 +1,39 @@
+# The image needs only the engine, the account service, the website and one start script.
+*
+!gui
+!head
+!web
+!scripts/container-start.sh
+
+# Made on your own PC: packages, builds and caches
+**/node_modules
+**/.next
+**/.venv*
+**/__pycache__
+**/*.pyc
+
+# Your own data, settings and keys never go into an image
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.log
+**/*.key
+**/*.pem
+**/ryurex_flipper_config.json
+**/*api_key*.txt
+**/api_access_keys.json
+gui/data
+gui/cache
+gui/logs
+gui/app/data
+gui/app/cache
+gui/app/logs
+head/auth/legacy
+head/auth/*.json
+head/cache
+head/config
+head/data
+head/logs
+head/sync/*.json

@@ -1,0 +1,36 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Remove API keys, tokens and IP addresses before you post. Report security problems privately, see SECURITY.md."
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      options: [Website, Desktop app (exe edition), Desktop app (Python edition), Self-hosted Docker, Self-hosted without Docker, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open ...\n2. Click ..."
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Version and system
+      placeholder: "For example: desktop app from the latest release, Windows 11"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs

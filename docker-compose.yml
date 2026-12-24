@@ -1,0 +1,38 @@
+# One container runs the whole stack. Copy .env.example to .env first, then:  docker compose up --build -d
+# Host ports come from .env (ENGINE_PORT, HEAD_PORT, WEB_PORT); the defaults below are in .env.example.
+#   engine      :3420  prices, scoring, picks, scans, charts, paper trader API
+#   head        :3069  account service (sign-in, your flips, favourites, block list)
+#   web         :3670  website (open http://127.0.0.1:3670)
+#   collector          one-minute price history (also stores lowTime/highTime)
+#   stat-cache         keeps the Stat Engine scores warm
+# Optional: put RYUREX_PAPER_TRADER=1 in .env to also run the paper trader fleet in the same container.
+services:
+  ryurex:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        # Opened from your browser on this machine, so the published host ports are used.
+        NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:${ENGINE_PORT:-3420}
+        NEXT_PUBLIC_HEAD_AUTH_BASE_URL: http://127.0.0.1:${HEAD_PORT:-3069}
+        NEXT_PUBLIC_BASE_PATH: ""
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://127.0.0.1:${WEB_PORT:-3670}}
+        NEXT_PUBLIC_HCW: ${NEXT_PUBLIC_HCW:-1}
+    image: ryurexflipper:local
+    env_file: .env
+    environment:
+      - RYUREX_PICK_LOG=${RYUREX_PICK_LOG:-0}
+      - RYUREX_TRUST_DOCKER_HOST=1
+    ports:
+      - "127.0.0.1:${ENGINE_PORT:-3420}:3420"
+      - "127.0.0.1:${HEAD_PORT:-3069}:3069"
+      - "127.0.0.1:${WEB_PORT:-3670}:3670"
+    # Everything the services save is below /data: databases, accounts, sign-ins, settings, cache and logs.
+    # "docker compose down" keeps this volume; "docker compose down --volumes" deletes it.
+    volumes:
+      - data:/data
+    # Give up after 3 failed starts (for example a placeholder key in .env) instead of restarting forever.
+    restart: on-failure:3
+
+volumes:
+  data:

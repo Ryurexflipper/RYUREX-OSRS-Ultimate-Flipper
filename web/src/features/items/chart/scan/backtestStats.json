@@ -1,0 +1,120 @@
+{
+  "generated": "2026-10-24",
+  "items": 81,
+  "all": {
+    "ideas": 6794,
+    "filledPct": 46,
+    "winPct": 19,
+    "breakevenWinPct": 22,
+    "avgRr": 3.46,
+    "avgReturnPct": -2.01
+  },
+  "byTf": {
+    "5m": {
+      "ideas": 1710,
+      "filledPct": 41,
+      "winPct": 9,
+      "breakevenWinPct": 17,
+      "avgRr": 4.87,
+      "avgReturnPct": -2.25
+    },
+    "15m": {
+      "ideas": 1861,
+      "filledPct": 34,
+      "winPct": 10,
+      "breakevenWinPct": 18,
+      "avgRr": 4.48,
+      "avgReturnPct": -2.24
+    },
+    "1h": {
+      "ideas": 898,
+      "filledPct": 43,
+      "winPct": 16,
+      "breakevenWinPct": 19,
+      "avgRr": 4.16,
+      "avgReturnPct": -2.12
+    },
+    "4h": {
+      "ideas": 739,
+      "filledPct": 45,
+      "winPct": 23,
+      "breakevenWinPct": 24,
+      "avgRr": 3.23,
+      "avgReturnPct": -1.76
+    },
+    "1d": {
+      "ideas": 1586,
+      "filledPct": 69,
+      "winPct": 30,
+      "breakevenWinPct": 36,
+      "avgRr": 1.77,
+      "avgReturnPct": -1.75
+    }
+  },
+  "byKind": {
+    "sr": {
+      "ideas": 850,
+      "filledPct": 47,
+      "winPct": 20,
+      "breakevenWinPct": 20,
+      "avgRr": 3.97,
+      "avgReturnPct": -1.94
+    },
+    "trend": {
+      "ideas": 1223,
+      "filledPct": 43,
+      "winPct": 10,
+      "breakevenWinPct": 19,
+      "avgRr": 4.38,
+      "avgReturnPct": -2.43
+    },
+    "struct": {
+      "ideas": 696,
+      "filledPct": 46,
+      "winPct": 11,
+      "breakevenWinPct": 16,
+      "avgRr": 5.15,
+      "avgReturnPct": -2.47
+    },
+    "pivot": {
+      "ideas": 1428,
+      "filledPct": 24,
+      "winPct": 15,
+      "breakevenWinPct": 17,
+      "avgRr": 4.74,
+      "avgReturnPct": -2.21
+    },
+    "fib": {
+      "ideas": 755,
+      "filledPct": 63,
+      "winPct": 28,
+      "breakevenWinPct": 43,
+      "avgRr": 1.32,
+      "avgReturnPct": -1.61
+    },
+    "vwap": {
+      "ideas": 542,
+      "filledPct": 89,
+      "winPct": 18,
+      "breakevenWinPct": 25,
+      "avgRr": 3.01,
+      "avgReturnPct": -2.01
+    },
+    "ema": {
+      "ideas": 368,
+      "filledPct": 67,
+      "winPct": 31,
+      "breakevenWinPct": 30,
+      "avgRr": 2.32,
+      "avgReturnPct": -1.26
+    },
+    "round": {
+      "ideas": 910,
+      "filledPct": 38,
+      "winPct": 19,
+      "breakevenWinPct": 24,
+      "avgRr": 3.13,
+      "avgReturnPct": -1.88
+    }
+  }
+}

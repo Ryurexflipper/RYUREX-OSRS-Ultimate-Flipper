@@ -1,0 +1,38 @@
+# Packages, builds and caches
+node_modules/
+.next/
+.venv*/
+__pycache__/
+*.pyc
+*.tsbuildinfo
+next-env.d.ts
+
+# Your keys and settings: never commit these
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*api_key*.txt
+api_access_keys.json
+ryurex_flipper_config.json
+vps_list_sync_base.json
+
+# Data that the services write when you run them without Docker
+*.db
+*.db-*
+*.sqlite*
+*.log
+/gui/data/
+/gui/cache/
+/gui/logs/
+/gui/app/data/
+/gui/app/cache/
+/gui/app/logs/
+/head/auth/legacy/
+/head/auth/*.json
+/head/cache/
+/head/config/
+/head/data/
+/head/logs/
+/head/sync/*.json

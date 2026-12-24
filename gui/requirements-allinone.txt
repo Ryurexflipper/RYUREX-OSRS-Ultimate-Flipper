@@ -1,0 +1,10 @@
+# Packages for the all-in-one Windows version (scripts/build-allinone.ps1): the desktop app plus what the bundled
+# engine and head import. Same pinned versions as requirements.txt. Not included: discord.py, docker, httpx, joblib
+# and psutil, which neither service imports.
+-r requirements-desktop.txt
+fastapi==0.162.0
+pydantic==2.14.1
+uvicorn==0.54.0
+websockets==17.3
+# Build tool only. Pinned: service_runner.py relies on how this version orders its archive on sys.path.
+pyinstaller==6.22.3

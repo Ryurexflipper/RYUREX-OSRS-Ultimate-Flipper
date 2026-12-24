@@ -1,0 +1,30 @@
+{
+  "fleet_db_path": "data/local_paper_fleet.db",
+  "discord_auth_required": true,
+  "discord_auth_cache": "data/cache/discord_auth_session.json",
+  "discord_auth_ttl_hours": 6,
+  "api_key_fallback": "",
+  "_auth_presence_note": "Head auth presence is primary. The legacy-named fallback keys below are only used when head auth presence is unavailable during staged migration.",
+  "_api_key_fallback_note": "Optional API-key fallback used only when Discord auth is unavailable.",
+  "fleet": [
+    {
+      "label": "local_core_50m",
+      "budget_gp": 50000000,
+      "interval_sec": 300,
+      "min_vol": 200,
+      "min_roi": 0.3,
+      "min_est_profit": 100000,
+      "volume_cap_pct": 0.33
+    }
+  ],
+  "sync": {
+    "enabled": false,
+    "base_url": "http://127.0.0.1:8000",
+    "api_key": "",
+    "interval_sec": 60,
+    "pull_enabled": true,
+    "push_enabled": true,
+    "limit_runs": 500,
+    "limit_trades": 10000
+  }
+}

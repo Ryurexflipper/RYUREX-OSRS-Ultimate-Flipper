@@ -1,0 +1,500 @@
+@import "tailwindcss";
+
+:root {
+  /* Max width of main page content; user-adjustable via the Theme Settings
+     "Page Width" slider (persisted in localStorage, applied inline on <html>). */
+  --page-maxw: 1800px;
+
+  /* Base palette. Theme Settings overwrites these inline on <html> for the active theme. */
+  --bg: #0f1115;
+  --panel: #171a21;
+  --hover-bg: #1d2230;
+  --panel-2: #1d2230;
+  --dashboard-bg: #131721;
+  --nav-bg: rgba(15, 17, 21, 0.92);
+  --chart-bg: #0f1523;
+  --chart-grid: #26324a;
+  --chart-axis: #9fb1d6;
+  --text: #e6ecff;
+  --muted: #9fb1d6;
+  --accent: #4da3ff;
+  --ok: #2ecc71;
+  --warn: #ffb020;
+  --bad: #ff5c7a;
+  --gold: #f7c948;
+  --border: #2a3244;
+  --bg-grad: radial-gradient(circle at 20% -10%, #1d2638, #0f1115 45%);
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--panel);
+  --card-foreground: var(--text);
+  --input: #111726;
+  --ring: var(--accent);
+  --primary: var(--accent);
+  --primary-foreground: var(--text);
+  --secondary: var(--panel-2);
+  --secondary-foreground: var(--text);
+  --muted-foreground: var(--muted);
+  --accent-foreground: var(--text);
+  --destructive: var(--bad);
+  --destructive-foreground: var(--text);
+  --radius: 0.75rem;
+
+  /* Surfaces, glows and shadows are derived from the palette above, so every theme (day, dracula, solarized, custom...)
+     gets matching gradients instead of the dark blue ones these used to be hard-coded to. */
+  --surface-shadow: rgba(0, 0, 0, 0.22);
+  --dashboard-hero-surface: linear-gradient(180deg, var(--panel-2), var(--panel));
+  --dashboard-hero-accent: radial-gradient(circle at 20% -10%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 42%), linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, transparent), transparent);
+  --dashboard-hero-shadow: 0 18px 44px var(--surface-shadow);
+  --dashboard-hero-image-opacity: 0.08;
+  --dashboard-hero-image-tint: var(--panel-2);
+  --dashboard-hero-image-tint-opacity: 0.32;
+  --dashboard-table-bg: linear-gradient(180deg, var(--panel), var(--panel-2));
+  --dashboard-table-header-bg: color-mix(in srgb, var(--panel-2) 92%, var(--text) 4%);
+  --dashboard-table-shadow: 0 14px 38px var(--surface-shadow);
+  --chart-surface: linear-gradient(180deg, var(--chart-bg), color-mix(in srgb, var(--chart-bg) 82%, var(--bg)));
+  --chart-header-bg: linear-gradient(180deg, color-mix(in srgb, var(--chart-bg) 90%, var(--accent) 6%), var(--chart-bg));
+  --chart-header-accent: radial-gradient(circle at top left, color-mix(in srgb, var(--accent) 16%, transparent), transparent 40%);
+  --chart-overlay-accent: radial-gradient(circle at top left, color-mix(in srgb, var(--accent) 12%, transparent), transparent 34%), linear-gradient(180deg, color-mix(in srgb, var(--text) 3%, transparent), transparent);
+  --chart-plot-bg: color-mix(in srgb, var(--text) 2%, transparent);
+  --chart-band-start: color-mix(in srgb, var(--accent) 22%, transparent);
+  --chart-band-end: color-mix(in srgb, var(--accent) 4%, transparent);
+  --chart-update-marker: var(--warn);
+  --chart-live-line: var(--gold);
+  --chart-live-badge-bg: color-mix(in srgb, var(--gold) 16%, transparent);
+  --chart-live-badge-text: color-mix(in srgb, var(--gold) 65%, var(--text));
+  --chart-tooltip-bg: color-mix(in srgb, var(--panel) 96%, transparent);
+  --chart-volume-up: var(--accent);
+  --chart-volume-down: var(--warn);
+  --chart-volume-gradient-start: color-mix(in srgb, var(--accent) 45%, transparent);
+  --chart-volume-gradient-end: color-mix(in srgb, var(--accent) 12%, transparent);
+  --chart-selection-fill: color-mix(in srgb, var(--accent) 16%, transparent);
+  --chart-selection-stroke: color-mix(in srgb, var(--accent) 80%, transparent);
+  --news-surface: linear-gradient(180deg, var(--panel), color-mix(in srgb, var(--panel) 80%, var(--bg)));
+  --news-header-bg: linear-gradient(180deg, color-mix(in srgb, var(--panel) 92%, var(--accent) 5%), var(--panel));
+  --news-header-accent: radial-gradient(circle at top left, color-mix(in srgb, var(--accent) 14%, transparent), transparent 38%);
+  --news-card-bg: linear-gradient(180deg, var(--panel-2), var(--panel));
+  --footer-bg: var(--chart-bg);
+  --footer-card-bg: var(--chart-surface);
+  --footer-card-shadow: 0 16px 44px var(--surface-shadow);
+  --footer-strip-bg: var(--chart-surface);
+  --footer-strip-shadow: 0 12px 32px var(--surface-shadow);
+}
+
+/* Light themes only differ in how heavy shadows and the hero artwork are. */
+html[data-theme="day"] {
+  --surface-shadow: rgba(93, 122, 168, 0.16);
+  --dashboard-hero-image-opacity: 0.06;
+  --dashboard-hero-image-tint-opacity: 0.18;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel2: var(--panel-2);
+  --color-rytext: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-gold: var(--gold);
+  --color-border: var(--border);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  /* Reserve the scrollbar's width so content (and the item chart) does not re-flow when the page grows tall enough to scroll. */
+  scrollbar-gutter: stable;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: var(--bg-grad);
+  color: var(--text);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+select,
+option {
+  background-color: var(--panel-2);
+  color: var(--text);
+}
+
+/* Tells the browser which look the page already has. Without it, a browser with forced dark mode inverts the item
+   icons to near white. "only light" also keeps it from darkening the day theme. */
+html {
+  color-scheme: dark;
+}
+
+html[data-theme="day"] {
+  color-scheme: only light;
+}
+
+.mono {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.image-render-pixel {
+  image-rendering: pixelated;
+}
+
+.theme-hover-bg {
+  transition: background-color 0.15s ease;
+}
+
+.theme-hover-bg:hover {
+  background-color: var(--hover-bg);
+}
+
+/* Market ticker under the toolbar: two identical halves, the track slides left by exactly one half, so it loops seamlessly. */
+@keyframes ryurex-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.ticker-track {
+  animation: ryurex-ticker linear infinite;
+}
+
+/* The dip strip runs the other way: the track starts one half to the left and slides right. */
+@keyframes ryurex-ticker-reverse {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.ticker-track-reverse {
+  animation-name: ryurex-ticker-reverse;
+}
+
+.ticker:hover .ticker-track,
+.ticker:focus-within .ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker {
+    overflow-x: auto;
+  }
+  .ticker-track {
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ----------------------------------------------------------------------
+   Responsive layer, adapted from the KPM website (static/css/kpm-responsive.css).
+
+   CSS only sees the viewport in CSS pixels, not the physical resolution: a
+   3840x2160 monitor at 150% scaling reports 2560, an iPhone 16 Pro Max 440.
+   So these are CSS viewport widths:
+
+     360 narrow Android - 390/393 iPhone - 430/440 Plus and Pro Max
+     744-834 iPad - 1024 iPad Pro / tablet landscape - 1366 small laptop
+     1536 1080p at 125% - 1920 desktop - 2560 QHD / 4K at 150% - 3840 4K unscaled
+
+   Fluid by default (clamp), breakpoints only where the layout has to change.
+   ---------------------------------------------------------------------- */
+:root {
+  /* Page gutter grows with the viewport instead of a fixed 1rem. */
+  --gutter: clamp(0.75rem, 3.2vw, 2.5rem);
+  /* Widens the content column on big screens (the Page Width setting still sets the base). */
+  --container-scale: 1;
+}
+
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+img,
+video,
+iframe {
+  max-width: 100%;
+}
+
+/* Data tables: column width ("Column Width" in Theme Settings, html[data-col-width]).
+   Auto (default) scales with the device: compact on phones (<=640), medium on tablets (641-1023),
+   the normal design on desktop. Compact / Normal / Wide apply the same size on every device.
+   Numbers stay on one line; item names and recipes wrap at a capped width so numbers get the room. */
+:root {
+  --tbl-fs: inherit;
+  --tbl-th-fs: inherit;
+  --tbl-pad: unset;
+  --tbl-name-max: none;
+  --tbl-icon: unset;
+}
+@media (max-width: 640px) {
+  html:not([data-col-width]),
+  html[data-col-width="auto"] {
+    --tbl-fs: 0.72rem;
+    --tbl-th-fs: 0.64rem;
+    --tbl-pad: 0.3rem 0.4rem;
+    --tbl-name-max: 8.5rem;
+    --tbl-icon: 1.1rem;
+  }
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  html:not([data-col-width]),
+  html[data-col-width="auto"] {
+    --tbl-fs: 0.8rem;
+    --tbl-th-fs: 0.7rem;
+    --tbl-pad: 0.4rem 0.55rem;
+    --tbl-name-max: 13rem;
+    --tbl-icon: 1.35rem;
+  }
+}
+html[data-col-width="compact"] {
+  --tbl-fs: 0.72rem;
+  --tbl-th-fs: 0.64rem;
+  --tbl-pad: 0.3rem 0.4rem;
+  --tbl-name-max: 8.5rem;
+  --tbl-icon: 1.1rem;
+}
+html[data-col-width="wide"] {
+  --tbl-pad: 0.7rem 1rem;
+}
+/* The rules below only apply when a size is active: Auto on phones and tablets, or Compact / Wide anywhere.
+   Desktop with Auto (and Normal everywhere) keeps each page's own design untouched. */
+@media (max-width: 1023px) {
+  html:not([data-col-width]) table,
+  html[data-col-width="auto"] table {
+    font-size: var(--tbl-fs) !important;
+    line-height: 1.25 !important;
+  }
+  html:not([data-col-width]) table th,
+  html[data-col-width="auto"] table th {
+    font-size: var(--tbl-th-fs) !important;
+    letter-spacing: 0 !important;
+  }
+  html:not([data-col-width]) table th,
+  html:not([data-col-width]) table td,
+  html[data-col-width="auto"] table th,
+  html[data-col-width="auto"] table td {
+    padding: var(--tbl-pad) !important;
+    white-space: nowrap;
+  }
+  html:not([data-col-width]) table td:has(a),
+  html:not([data-col-width]) table td:has(img),
+  html[data-col-width="auto"] table td:has(a),
+  html[data-col-width="auto"] table td:has(img) {
+    white-space: normal;
+    max-width: var(--tbl-name-max);
+  }
+  html:not([data-col-width]) table td img,
+  html[data-col-width="auto"] table td img {
+    width: var(--tbl-icon) !important;
+    height: var(--tbl-icon) !important;
+  }
+}
+html[data-col-width="compact"] table {
+  font-size: var(--tbl-fs) !important;
+  line-height: 1.25 !important;
+}
+html[data-col-width="compact"] table th {
+  font-size: var(--tbl-th-fs) !important;
+  letter-spacing: 0 !important;
+}
+html[data-col-width="compact"] table th,
+html[data-col-width="compact"] table td {
+  padding: var(--tbl-pad) !important;
+  white-space: nowrap;
+}
+html[data-col-width="compact"] table td:has(a),
+html[data-col-width="compact"] table td:has(img) {
+  white-space: normal;
+  max-width: var(--tbl-name-max);
+}
+html[data-col-width="compact"] table td img {
+  width: var(--tbl-icon) !important;
+  height: var(--tbl-icon) !important;
+}
+html[data-col-width="wide"] table th,
+html[data-col-width="wide"] table td {
+  padding: var(--tbl-pad) !important;
+}
+
+/* Stacked tables (class "stack-table", cells get data-label from their column): on phones each row
+   is a card and each cell a "label  value" line, so the table never needs a sideways swipe. */
+@media (max-width: 639px) {
+  table.stack-table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  table.stack-table thead {
+    display: none;
+  }
+  table.stack-table,
+  table.stack-table > tbody {
+    display: block;
+  }
+  table.stack-table > tbody > tr {
+    display: block;
+    margin: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--panel);
+  }
+  table.stack-table > tbody > tr > td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.2rem 0 !important;
+    max-width: none !important;
+    text-align: right !important;
+    white-space: normal !important;
+    border: 0;
+  }
+  table.stack-table > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    font-size: 0.66rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+    text-align: left;
+  }
+  table.stack-table > tbody > tr > td:first-child {
+    justify-content: flex-start;
+    text-align: left !important;
+    font-weight: 600;
+    padding-bottom: 0.35rem !important;
+    margin-bottom: 0.2rem;
+    border-bottom: 1px solid var(--border);
+  }
+  table.stack-table > tbody > tr > td:first-child::before {
+    display: none;
+  }
+  table.stack-table > tbody > tr > td:not([data-label]) {
+    display: block;
+    text-align: left !important;
+  }
+}
+
+/* Narrowest phones (360 and below): tighter gutter. */
+@media (max-width: 360px) {
+  :root {
+    --gutter: 0.625rem;
+  }
+}
+
+/* Large desktops: scale type and the content column together so the page is not a narrow strip on a big screen. */
+@media (min-width: 1920px) {
+  :root {
+    --container-scale: 1.12;
+    --gutter: 3rem;
+  }
+  html {
+    font-size: 106.25%;
+  }
+}
+
+/* QHD, and 4K at 150% scaling. */
+@media (min-width: 2560px) {
+  :root {
+    --container-scale: 1.35;
+    --gutter: 4rem;
+  }
+  html {
+    font-size: 118.75%;
+  }
+}
+
+/* 4K unscaled. Beyond this more scaling just makes a poster, so it stops here. */
+@media (min-width: 3840px) {
+  :root {
+    --container-scale: 1.6;
+  }
+  html {
+    font-size: 131.25%;
+  }
+}
+
+/* Short landscape phones: a sticky bar would eat a third of the screen. */
+@media (max-height: 520px) and (orientation: landscape) {
+  nav.sticky {
+    position: static;
+  }
+}
+
+/* Touch: tappable controls in the top bar get the 44px minimum target. */
+@media (pointer: coarse) {
+  nav button,
+  nav select,
+  nav a {
+    min-height: 40px;
+  }
+  /* The OSRS/HCW switch: grow the whole pill instead of each button, or the labels get clipped. */
+  nav .world-switch {
+    height: 40px;
+  }
+  nav .world-switch button {
+    min-height: 0;
+  }
+}
+
+/* Column resize handles (see components/ui/ResizableColumns.tsx). */
+.col-resize-handle::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  right: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+th:hover > .col-resize-handle::after,
+.col-resize-handle:hover::after,
+.col-resize-handle:focus-visible::after {
+  opacity: 0.7;
+}
+.col-resize-handle:focus-visible {
+  outline: none;
+}

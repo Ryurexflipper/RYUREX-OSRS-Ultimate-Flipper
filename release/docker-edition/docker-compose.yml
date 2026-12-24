@@ -1,0 +1,33 @@
+# Runs the local services of Ryurexflipper in one Docker container instead of on Windows itself.
+# The app does all of this for you: press Local Dashboard and choose "Start with Docker".
+#
+# By hand, from this folder, after the app has made ..\config\docker.env once:
+#   docker compose up -d --build      start (the first time takes a few minutes)
+#   docker compose stop               stop; your data stays in the volume
+#
+# The ports are fixed, because the website was built for them, and can only be reached from this PC.
+name: ryurexflipper-@EDITION@
+services:
+  ryurex:
+    image: ryurexflipper-edition:@EDITION@
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      labels:
+        bond.ryurexflipper.build: ${RYUREX_BUILD_ID:-manual}
+    # The key the website uses to talk to the engine. The app writes this file; do not share it.
+    env_file: ../config/docker.env
+    environment:
+      - RYUREX_TRUST_DOCKER_HOST=1
+      - RYUREX_EDITION_CONTAINER=1
+    ports:
+      - "127.0.0.1:3420:3420"
+      - "127.0.0.1:3069:3069"
+      - "127.0.0.1:3670:3670"
+    volumes:
+      - data:/data
+    restart: on-failure:3
+    stop_grace_period: 15s
+
+volumes:
+  data:

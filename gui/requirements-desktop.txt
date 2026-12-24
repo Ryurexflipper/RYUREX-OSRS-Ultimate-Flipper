@@ -1,0 +1,16 @@
+# Runtime packages for the desktop app only (app/frontend/flipper.py and everything it imports, Python 3.12).
+# Same pinned versions as requirements.txt. Left out on purpose: discord.py, docker, fastapi, uvicorn, pydantic,
+# httpx, websockets, psutil, joblib (engine, bot and head only). scipy, patsy and urllib3 come in through
+# statsmodels and requests.
+# The exe build tool lives in requirements-allinone.txt, not here.
+
+aiohttp==3.14.5
+numpy==2.2.6
+pandas==2.3.3
+pillow==13.0.0
+plotly==7.1.0
+pyarrow==26.0.0
+python-dotenv==1.2.4
+requests==2.34.2
+requests-cache==1.3.3
+statsmodels==0.14.6
