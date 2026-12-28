@@ -2043,8 +2043,9 @@ def register(
                 raise HTTPException(status_code=429, detail="Too many plugin requests, slow down", headers={"Retry-After": "30"})
         return api_ctx
 
-    def _profile_for_write(scope: str) -> Dict[str, Any]:
-        """The stored profile before a change. A failed read must never become an empty list that is saved back."""
+    def _readable_profile(scope: str) -> Dict[str, Any]:
+        """The stored profile, or 503. A failed read must never look like empty lists: a write would save them back,
+        and an app that syncs would take every item as removed."""
         prof = (profile(scope) if profile is not None else None) or {}
         if prof.get("read_error"):
             raise HTTPException(status_code=503, detail="Your lists could not be read right now; nothing was changed. Try again.")
@@ -2369,7 +2370,7 @@ def register(
         @app.get("/api/v1/plugin/profile")
         def plugin_profile(api_ctx: Dict[str, Any] = Depends(access)) -> Dict[str, Any]:
             """Favourites and blocklist from the website account (read-only)."""
-            prof = profile(_scope(api_ctx)) or {}
+            prof = _readable_profile(_scope(api_ctx))
             return {
                 "status": "ok",
                 "favorites": [str(n) for n in prof.get("favorites", [])][:PROFILE_FAVORITES_MAX],
@@ -2395,7 +2396,7 @@ def register(
                 targets = [(change.id, change.name.strip())]
             adding = change.action.startswith("add")
             scope = _scope(api_ctx)
-            prof = _profile_for_write(scope)
+            prof = _readable_profile(scope)
             rows = [b for b in prof.get("blocklist", []) if isinstance(b, dict)]
             have = {int(_num(b.get("id"))) for b in rows}
             added = removed = 0
@@ -2438,7 +2439,7 @@ def register(
                 targets = [change.name.strip()]
             adding = change.action.startswith("add")
             scope = _scope(api_ctx)
-            names = [str(n) for n in _profile_for_write(scope).get("favorites", [])]
+            names = [str(n) for n in _readable_profile(scope).get("favorites", [])]
             have = {n.lower() for n in names}
             added = removed = 0
             if adding:

@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import math
+import threading
 import time
-from typing import Any, Dict, Union
+from typing import Any, Callable, Dict, Tuple, Union
 
 import numpy as np
 import pandas as pd
 
 
 from app.backend.ge_tax import ge_tax as _shared_ge_tax
+from app.backend.ge_tax import resale_cost  # noqa: F401  (for flips: exempt items pay nothing, a bond pays its fee)
 
 
 def ge_tax(price: Union[int, float], name: str | None = None) -> int:
@@ -242,3 +244,94 @@ def roll_spread(prices: pd.Series, window: int = 72) -> float:
         return 2.0 * math.sqrt(max(0.0, -cov))
     except Exception:
         return 0.0
+
+
+class PricesUnavailable(Exception):
+    """The price feed returned nothing, so a refresh has no data to show."""
+
+
+class PriceCache:
+    """Keeps price downloads for a short time, so refreshes close together share one download.
+
+    Entries are kept per economy ("main" or "hc"). Empty answers (get_json returns {} on failure) are never kept.
+    The cached objects are shared between callers: treat them as read-only.
+    """
+
+    # seconds; the feed itself updates "latest" about once a minute, and the item list only on game updates
+    TTL = {"latest": 15.0, "5m": 60.0, "1h": 60.0, "6h": 60.0, "24h": 60.0, "timeseries": 60.0,
+           "mapping": 6 * 3600.0}
+    MAX_ENTRIES = 60  # price history is kept per item, so browsing many items must not keep growing
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._guard = threading.Lock()
+        self._locks: Dict[Tuple[str, str], threading.Lock] = {}
+        self._entries: Dict[Tuple[str, str], Tuple[float, Any]] = {}
+
+    def get(self, path: str, world: Callable[[], str], fetch: Callable[[], Any]) -> Any:
+        key = (world(), path)
+        with self._guard:
+            lock = self._locks.setdefault(key, threading.Lock())
+        with lock:  # a second caller waits for the running download instead of starting its own
+            entry = self._entries.get(key)
+            if entry and self._clock() - entry[0] < self.TTL.get(path.split("?")[0], 0.0):
+                return entry[1]
+            value = fetch()
+            # the economy can be switched during the download; the answer may then belong to the other one
+            if value and world() == key[0]:
+                with self._guard:
+                    self._entries[key] = (self._clock(), value)
+                    history = [k for k in self._entries if k[1].startswith("timeseries")]
+                    for old in sorted(history, key=lambda k: self._entries[k][0])[:-self.MAX_ENTRIES]:
+                        del self._entries[old]
+                        self._locks.pop(old, None)
+            return value
+
+
+class BackgroundRefresh:
+    """Runs one refresh at a time on a worker thread and hands the result back on the Tk thread.
+
+    A request made while one is running replaces any waiting request, and the running one's result is dropped, so
+    the newest filters always win. The worker never calls Tk: the Tk thread polls for the result, which also works
+    before mainloop() has started.
+    """
+
+    POLL_MS = 40
+
+    def __init__(self, root: Any, name: str) -> None:
+        self._root = root
+        self._name = name
+        self._running = False
+        self._waiting: Any = None
+
+    def start(self, work: Callable[[], Any], on_done: Callable[[Any], None], on_error: Callable[[Exception], None]) -> None:
+        """Call on the Tk thread. `work` runs on the worker and must not touch widgets or Tk variables."""
+        if self._running:
+            self._waiting = (work, on_done, on_error)
+            return
+        self._running = True
+        outcome: Dict[str, Any] = {}
+
+        def _worker() -> None:
+            try:
+                outcome["result"] = work()
+            except Exception as exc:
+                outcome["error"] = exc
+
+        thread = threading.Thread(target=_worker, daemon=True, name=self._name)
+        thread.start()
+
+        def _poll() -> None:
+            if thread.is_alive():
+                self._root.after(self.POLL_MS, _poll)
+                return
+            self._running = False
+            waiting, self._waiting = self._waiting, None
+            if waiting:
+                self.start(*waiting)
+            elif "error" in outcome:
+                on_error(outcome["error"])
+            else:
+                on_done(outcome.get("result"))
+
+        self._root.after(self.POLL_MS, _poll)

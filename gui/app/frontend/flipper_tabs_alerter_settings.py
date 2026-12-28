@@ -213,12 +213,12 @@ def run_alerts_check(self):
     """Background worker: fetch prices, evaluate alert conditions, post UI updates to main thread."""
     try:
         ua = "RYUREXUltimateFlipper - Alerts"
-        latest, daily = self._fetch_alerts_market_data(ua)
+        latest, daily, hour = self._fetch_alerts_market_data(ua)
 
         notifications: list[tuple[str, str]] = []  # (name, message)
         for alert in list(self.alerts):  # snapshot to avoid mutation during iteration
             try:
-                note = self._evaluate_single_alert(alert, latest, daily)
+                note = self._evaluate_single_alert(alert, latest, daily, hour)
                 if note:
                     notifications.append(note)
             except Exception:

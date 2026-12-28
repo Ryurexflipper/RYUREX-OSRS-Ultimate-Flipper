@@ -1827,6 +1827,20 @@ async def _require_strict_api_access(
     )
 
 
+def _operator_only(request: Request, api_ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """Refuse everyone but the owner. For the old routes that write to or read from tables shared by all users: a normal
+    key may only reach data of its own scope. A localhost call without a key counts as owner (the desktop app)."""
+    if api_ctx.get("role") != UserRole.OWNER:
+        _log_api_usage(api_ctx.get("key_id", "unknown"), str(request.url.path), str(request.method),
+                       api_ctx.get("client_ip", ""), "denied", "owner-only")
+        raise HTTPException(status_code=403, detail="This endpoint is for the owner only")
+    return api_ctx
+
+
+async def _require_operator_access(request: Request, api_ctx: Dict[str, Any] = Depends(_require_api_access)) -> Dict[str, Any]:
+    return _operator_only(request, api_ctx)
+
+
 async def _require_websocket_access(websocket: WebSocket) -> Optional[Dict[str, Any]]:
     supplied = _resolve_supplied_key(
         explicit=str(websocket.query_params.get("api_key", "") or websocket.query_params.get("token", "")).strip(),
@@ -2673,7 +2687,8 @@ def _read_user_web_profile(user_scope: str) -> Dict[str, Any]:
             ).fetchone()
     except Exception as exc:
         logger.warning("read user web profile failed for %s: %s", user_scope, exc)
-        return {"favorites": [], "blocklist": [], "live_price": {}, "account_settings": {}, "intelligence_state": {}, "synced_at": 0}
+        return {"favorites": [], "blocklist": [], "live_price": {}, "account_settings": {}, "intelligence_state": {}, "synced_at": 0,
+                "read_error": True}
 
     if not row:
         return {"favorites": [], "blocklist": [], "live_price": {}, "account_settings": {}, "intelligence_state": {}, "synced_at": 0}
@@ -7189,7 +7204,8 @@ def _build_intelligence_conversion_rows(
     latest = _intelligence_lookup(latest_raw)
     hourly = _intelligence_lookup(hourly_raw)
     rows: List[Dict[str, Any]] = []
-    for row in _compute_conversions_intel(latest, hourly, name_map, blocked_ids):
+    limits = {int(item["id"]): _safe_int(item.get("limit"), 0) for item in mapping if _safe_int(item.get("id"), 0) > 0}
+    for row in _compute_conversions_intel(latest, hourly, name_map, blocked_ids, limits):
         category = str(row.get("category") or "Sets")
         key = f"{category.lower()}::{str(row.get('name') or '').lower()}::{str(row.get('direction') or '').lower()}"
         trend = _trend_summary_from_raw(_safe_int(row.get("output_id"), 0), latest_raw, hourly_raw)
@@ -8558,6 +8574,9 @@ async def local_gui_slot_advisor(
             character_name += "__hc"  # HCW: Hardcore slots are stored under "<account>__hc"
         feed, source = await asyncio.to_thread(_plugin_slot_feed, request, api_ctx, character_name or "")
         offers = await asyncio.to_thread(_slot_current_offers, character_name, feed)
+        for offer in offers:  # the tax depends on the name
+            if not offer["item_name"] or offer["item_name"] == f"item#{offer['item_id']}":
+                offer["item_name"] = _plugin_item_name(offer["item_id"])
         latest_df = None
         for attempt in range(2):
             try:
@@ -10098,6 +10117,7 @@ async def ingest_memory_tick(
     Supports either TICK_SYNC or GE_OFFER_UPDATE formats.
     """
     api_ctx = await _require_strict_api_access(request, explicit_key=payload.token, x_api_key=x_api_key, authorization=authorization)
+    _operator_only(request, api_ctx)
 
     def _coerce_plugin_data(raw_data: Any) -> Dict[str, Any]:
         if isinstance(raw_data, dict):
@@ -10512,7 +10532,7 @@ class AddAlertRequest(BaseModel):
     notify_once: bool = True
 
 @app.post("/api/v1/add-alert")
-def add_alert(req: AddAlertRequest, api_ctx: Dict[str, Any] = Depends(_require_api_access)):
+def add_alert(req: AddAlertRequest, api_ctx: Dict[str, Any] = Depends(_require_operator_access)):
     """Write a full alert request from the web UI into the DB for the app to import."""
     import time as _time
     try:
@@ -10545,7 +10565,7 @@ def add_alert(req: AddAlertRequest, api_ctx: Dict[str, Any] = Depends(_require_a
         return {"success": False, "error": str(e)}
 
 @app.get("/api/v1/alerts/pending")
-def get_pending_alerts(api_ctx: Dict[str, Any] = Depends(_require_api_access)):
+def get_pending_alerts(api_ctx: Dict[str, Any] = Depends(_require_operator_access)):
     """App polls this to retrieve unprocessed web_alert_requests rows."""
     try:
         with sqlite3.connect(DB_PATH) as conn:
@@ -10593,6 +10613,7 @@ async def trigger_alert(
     import urllib.request as _urlreq
     try:
         api_ctx = await _require_strict_api_access(request, x_api_key=x_api_key, authorization=authorization)
+        _operator_only(request, api_ctx)
         ts = int(_time.time())
         # Write to shared local SQLite DB
         with sqlite3.connect(DB_PATH) as conn:

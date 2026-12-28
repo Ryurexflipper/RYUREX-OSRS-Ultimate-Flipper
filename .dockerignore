@@ -24,6 +24,7 @@
 **/ryurex_flipper_config.json
 **/*api_key*.txt
 **/api_access_keys.json
+gui/java
 gui/data
 gui/cache
 gui/logs

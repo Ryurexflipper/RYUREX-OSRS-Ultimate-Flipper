@@ -20,7 +20,8 @@ HELP_SECTIONS = [
     ]),
     ("Reading prices and profit", [
         ("b", "Buy = the lowest recent price (what instant sellers accept). Sell = the highest recent price (what instant buyers pay)."),
-        ("b", "Profit is shown after the Grand Exchange tax: 2% of the sell price, capped at 5,000,000 gp per item, none under 50 gp."),
+        ("b", "Profit is shown after the Grand Exchange tax: 2% of the sell price, capped at 5,000,000 gp per item, none under 50 gp. "
+              "Some items, such as teleport tablets and lobsters, are tax free. A bond pays a 10% conversion fee instead."),
         ("b", "ROI = profit per item after tax divided by the buy price."),
         ("b", "Buy limit: most items can only be bought in a fixed amount per 4 hours. Potential = margin x buy limit."),
         ("b", "Quality (S, A, B, C, D, with its score out of 100) is the same grade the website and the plugin show: it scores volume, ROI, "

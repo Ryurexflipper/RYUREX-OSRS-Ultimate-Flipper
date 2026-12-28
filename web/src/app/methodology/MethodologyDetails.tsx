@@ -391,8 +391,12 @@ export function MethodologyDetails() {
         <Terms>
           <Term name="Raise bid">your buy offer is more than 1% below the market low, so it is unlikely to fill. Suggests the market low + 1.</Term>
           <Term name="Lower ask">your sell offer is more than 1% above the market high. Suggests the market high − 1, with the after-tax difference in gp.</Term>
+          <Term name="Lower bid">your buy offer is more than 1% above the market high: you offer more than you need to. Suggests the market high.</Term>
+          <Term name="Raise ask">your sell offer is more than 1% below the market low: you ask less than you could. Suggests the market low.</Term>
           <Term name="Abort">the offer is over 2 hours old and the market has moved more than 5% away: cancel and re-enter rather than keep adjusting.</Term>
           <Term name="Sell now">items bought: suggests listing at the market high − 1 and shows the margin after the 2% tax when your buy price is known.</Term>
+          <Term name="Hold (loss)">items bought that would sell at a loss now: shows the price at which you break even after tax. Waiting or selling is your choice.</Term>
+          <Term name="Collect cancelled">a cancelled offer that still takes up a slot until you collect it.</Term>
           <Term name="Complete / OK">a finished sale to collect, or an offer still close to the market.</Term>
         </Terms>
         <p>Without a recorded offer price the advisor says so instead of guessing.</p>

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
-import math
 import threading
 import time
 import tkinter as tk
@@ -12,15 +11,19 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
-from flipper_api_notifier import get_json
+from flipper_api_notifier import current_world, get_json
+from flipper_flip_details import FlipDetails, open_item_page
 from flipper_utils import (
+    BackgroundRefresh,
+    PriceCache,
+    PricesUnavailable,
     calculate_confidence,
     trade_quality as _trade_quality,
     calculate_price_stability,
     calculate_recommended_qty,
     choose_prices,
     estimate_sell_time,
-    ge_tax,
+    resale_cost,
     humanize_time,
     live_trend,
     make_slug,
@@ -29,201 +32,220 @@ from flipper_utils import (
 )
 
 
-FLIPPING_PANEL_DEFAULT_WIDTH = 280
 FLIP_RESULTS_FIXED_N = 500
+DATA_AGE_CHOICES = ("1m", "10m", "30m", "1hr", "4hr", "12hr", "1d", "1w", "1mo", "3mo", "6mo", "1y")
+
+# key: (heading, width). The item panel shows the ones that are not in FLIP_MAIN_COLUMNS.
+FLIP_COLUMN_SPECS = {
+    "item": ("Item", 170), "buy": ("Buy", 85), "sell": ("Sell", 85), "net_sell": ("Sell after tax", 95),
+    "ppu": ("Profit/unit", 85), "limit": ("Buy limit", 70), "gp": ("GP for limit", 105),
+    "profit_after_tax": ("Profit at limit", 105), "roi": ("ROI %", 70), "bvol": ("Buy vol 24h", 82),
+    "svol": ("Sell vol 24h", 82), "quality": ("Quality", 65), "time_sell": ("Time to sell", 85),
+    "trend": ("Trend", 95), "block": ("", 55),
+}
+FLIP_COLUMNS = tuple(FLIP_COLUMN_SPECS)
+FLIP_MAIN_COLUMNS = tuple(c for c in FLIP_COLUMNS if c not in ("net_sell", "gp", "time_sell"))
+
+_price_cache = PriceCache()
+
+
+def _cached_prices(path: str, ua: str) -> Any:
+    return _price_cache.get(path, current_world, lambda: get_json(path, ua))
+
+
+def _price_table(path: str, ua: str) -> Dict[str, Any]:
+    """The per-item rows of a price answer. An answer in any other shape counts as no data."""
+    answer = _cached_prices(path, ua)
+    rows = answer.get("data") if isinstance(answer, dict) else None
+    return rows if isinstance(rows, dict) else {}
+
+
+def _background_refresh(self, name: str) -> BackgroundRefresh:
+    """The one background runner for this tab, made on first use."""
+    runners = self.__dict__.setdefault("_background_refreshers", {})
+    if name not in runners:
+        runners[name] = BackgroundRefresh(self.root, name)
+    return runners[name]
+
+
+def _set_refresh_status(self, label_attr: str, text: str) -> None:
+    label = getattr(self, label_attr, None)
+    if label is not None:
+        label.config(text=text)
 
 
 def setup_flipping_tab(self):
+    """One row of filters on top, the results in the middle, the selected item on the right."""
     main = ttk.Frame(self.flipping_frame)
-    main.pack(fill="both", expand=True, padx=10, pady=10)
+    main.pack(fill="both", expand=True, padx=10, pady=(8, 6))
+    _build_flip_toolbar(self, main)
+    _build_flip_status_row(self, main)
 
-    self.flipping_paned = ttk.Panedwindow(main, orient="horizontal")
-    self.flipping_paned.pack(fill="both", expand=True)
+    self.flip_split = ttk.Panedwindow(main, orient="horizontal")
+    self.flip_split.pack(fill="both", expand=True)
+    results = ttk.LabelFrame(self.flip_split, text="Results")
+    self.flipping_results_frame = results
+    self.flip_details = FlipDetails(self.flip_split, self.colors, lambda *args: _load_price_history(self, *args), [
+        ("Open on website", lambda row: open_item_page(self._item_page_url(item_name=row["name"], item_id=row["id"]))),
+        ("Add to favorites", lambda row: _add_flip_to_favorites(self, row)),
+        ("Open in plugin", lambda row: self.send_item_to_plugin(row["id"], row["name"])),
+        ("Block item", lambda row: self.block_item(row["id"], row["name"])),
+    ])
+    self.flip_split.add(results, weight=4)
+    self.flip_split.add(self.flip_details, weight=1)
 
-    left = ttk.LabelFrame(self.flipping_paned, text="Filters", padding=(10, 8, 10, 8))
-    right = ttk.LabelFrame(self.flipping_paned, text="Results")
-    self.flipping_filters_frame = left
-    self.flipping_results_frame = right
-    self.flipping_paned.add(left, weight=1)
-    self.flipping_paned.add(right, weight=4)
-
-    def _init_flipping_sash() -> None:
-        try:
-            requested = safe_int(self.config.get("flipping_filters_width", FLIPPING_PANEL_DEFAULT_WIDTH), FLIPPING_PANEL_DEFAULT_WIDTH)
-            requested = self._clamp_flipping_panel_width(requested)
-            self.flipping_paned.sashpos(0, requested)
-        except Exception:
-            self.logger.debug("Failed to initialize flipping pane sash", exc_info=True)
-
-    self.root.after(0, _init_flipping_sash)
-
-    search_frame = ttk.Frame(right)
-    search_frame.pack(fill="x", padx=8, pady=5)
-    ttk.Label(search_frame, text="Search:").pack(side="left", padx=(0,5))
-    self.search_entry = ttk.Entry(search_frame, textvariable=self.search_var, width=50)
-    self.search_entry.pack(side="left", fill="x", expand=True, padx=(0,8))
-    self.search_var.trace_add("write", lambda *_: self.apply_all_filters())
-
-    self.filter_label = ttk.Label(right, text="", foreground="#2ecc71")
-    self.filter_label.pack(pady=2)
-
-    lifecycle_frame = ttk.Frame(right)
-    lifecycle_frame.pack(fill="x", padx=8, pady=(0, 4))
-    self.offer_lifecycle_var = tk.StringVar(value="Lifecycle: loading…")
-    self.offer_lifecycle_lbl = ttk.Label(lifecycle_frame, textvariable=self.offer_lifecycle_var, anchor="w")
-    self.offer_lifecycle_lbl.pack(side="left", fill="x", expand=True)
-    ttk.Button(
-        lifecycle_frame,
-        text="Refresh Lifecycle",
-        width=18,
-        command=self._refresh_offer_lifecycle_strip,
-    ).pack(side="right", padx=(8, 0))
-
-    tree_cont = ttk.Frame(right)
-    tree_cont.pack(fill="both", expand=True)
-    self.tree = ttk.Treeview(tree_cont, show="headings")
-    self.tree.pack(side="left", fill="both", expand=True)
-    v = ttk.Scrollbar(tree_cont, orient="vertical", command=self.tree.yview)
-    v.pack(side="right", fill="y")
-    h = ttk.Scrollbar(right, orient="horizontal", command=self.tree.xview)
-    h.pack(side="bottom", fill="x")
+    results.rowconfigure(0, weight=1)
+    results.columnconfigure(0, weight=1)
+    self.tree = ttk.Treeview(results, show="headings", selectmode="browse")
+    self.tree.grid(row=0, column=0, sticky="nsew")
+    v = ttk.Scrollbar(results, orient="vertical", command=self.tree.yview)
+    v.grid(row=0, column=1, sticky="ns")
+    h = ttk.Scrollbar(results, orient="horizontal", command=self.tree.xview)
+    h.grid(row=1, column=0, sticky="ew")
     self.tree.configure(yscrollcommand=v.set, xscrollcommand=h.set)
+    self._ensure_flipping_tree_columns()
+    for tag, color in self._TREND_TAG_COLORS.items():
+        self.tree.tag_configure(tag, foreground=color)
+    self.tree.tag_configure("changed", background="#24425f")
 
+    self.tree.bind("<<TreeviewSelect>>", lambda _e: _show_selected_flip(self))
     self.tree.bind("<Button-1>", self.on_tree_click)
     self.tree.bind("<ButtonRelease-1>", self.handle_sort_click)
+    self.tree.bind("<Double-1>", self.on_tree_double_click)
+    self.tree.bind("<Return>", self.on_tree_double_click)
     self.tree.bind("<Button-3>", self.show_flipping_menu)
+    self._update_preset_state_label()
+    self.root.after(0, self._refresh_offer_lifecycle_strip)
 
-    row = 0
-    side_pad = 16
+def _build_flip_toolbar(self, parent) -> None:
+    bar = ttk.Frame(parent)
+    bar.pack(fill="x", pady=(0, 6))
 
-    preset_row = ttk.Frame(left)
-    preset_row.grid(row=row, column=0, columnspan=3, pady=(8, 10), sticky="")
+    actions = ttk.Frame(bar)  # packed first: on a narrow window the filters give way, not the Run button
+    actions.pack(side="right")
+    ttk.Button(actions, text="Run Flip Finder", command=self.run_finder).pack(side="right", padx=(8, 0))
+    ttk.Label(actions, text="sec").pack(side="right", padx=(3, 0))
+    self.interval_entry = ttk.Entry(actions, width=4)
+    self.interval_entry.pack(side="right")
+    self.interval_entry.insert(0, "60")
+    self.auto_var = tk.BooleanVar(self.root, value=False)  # nothing starts it at launch, so do not show it as on
+    ttk.Checkbutton(actions, text="Auto-refresh", variable=self.auto_var, command=self.toggle_auto).pack(side="right", padx=(8, 4))
 
-    preset_inner = ttk.Frame(preset_row)
-    preset_inner.pack(anchor="center")
+    def _label(text: str) -> None:
+        ttk.Label(bar, text=text).pack(side="left", padx=(12, 4))
 
-    ttk.Label(preset_inner, text="Preset:").pack(side="left", padx=(0, 6))
-    self.preset_combo = ttk.Combobox(preset_inner, textvariable=self.preset_var,
-                     values=self._preset_choices(),
-                     state="readonly", width=17)
+    ttk.Label(bar, text="Search").pack(side="left", padx=(0, 4))
+    self.search_entry = ttk.Entry(bar, textvariable=self.search_var, width=22)
+    self.search_entry.pack(side="left")
+    self.search_var.trace_add("write", lambda *_: _search_changed(self))
+    self.search_entry.bind("<Escape>", lambda _e: self.search_var.set(""))
+
+    _label("Preset")
+    self.preset_combo = ttk.Combobox(bar, textvariable=self.preset_var, values=self._preset_choices(), state="readonly", width=20)
     self.preset_combo.pack(side="left")
-    row += 1
+    self.preset_combo.bind("<<ComboboxSelected>>", lambda _e: self.load_preset())
 
-    ttk.Button(left, text="Load Preset", command=self.load_preset).grid(row=row, column=0, columnspan=3, padx=side_pad, pady=(24,8), sticky="ew")
-    row += 1
-    ttk.Button(left, text="Save Preset", command=self.save_preset).grid(row=row, column=0, columnspan=3, padx=side_pad, pady=(0,8), sticky="ew")
-    row += 1
-    ttk.Button(left, text="Delete Preset", command=self.delete_preset).grid(row=row, column=0, columnspan=3, padx=side_pad, pady=(0,8), sticky="ew")
-    row += 1
-    ttk.Button(left, text="Edit Preset Filters", command=self.open_preset_filter_window).grid(row=row, column=0, columnspan=3, padx=side_pad, pady=(0,8), sticky="ew")
-    row += 1
+    _label("Traded within")
+    age = ttk.Combobox(bar, textvariable=self.data_age_preset_var, values=DATA_AGE_CHOICES, state="readonly", width=5)
+    age.pack(side="left")
+    age.bind("<<ComboboxSelected>>", lambda _e: self._on_data_age_button_selected())
 
-    age_block = ttk.Frame(left)
-    age_block.grid(row=row, column=0, columnspan=3, padx=side_pad, pady=(4, 10), sticky="ew")
-
-    ttk.Label(age_block, text="Data Age", anchor="center", justify="center").pack(anchor="center", pady=(0, 2))
-    ttk.Label(age_block, text="Pick a time window", anchor="center", justify="center").pack(anchor="center", pady=(0, 4))
-
-    age_center = ttk.Frame(age_block)
-    age_center.pack(anchor="center")
-
-    self._data_age_buttons: Dict[str, ttk.Button] = {}
-    age_layout: List[str] = [
-        "1m", "10m", "30m",
-        "1hr", "4hr", "12hr",
-        "1d", "1w", "1mo",
-        "3mo", "6mo", "1y",
-    ]
-    for idx, label in enumerate(age_layout):
-        btn = ttk.Button(
-            age_center,
-            text=label,
-            width=5,
-            padding=(2, 1),
-            command=lambda l=label: self._set_data_age_preset(l),
-        )
-        btn.grid(row=idx // 3, column=idx % 3, padx=2, pady=2, sticky="ew")
-        self._data_age_buttons[label] = btn
-
-    for col in range(3):
-        age_center.grid_columnconfigure(col, weight=1, uniform="agebtn")
-
-    self.data_age_selected_lbl = ttk.Label(age_block, text="")
-    self.data_age_selected_lbl.pack(anchor="center", pady=(4, 0))
-    self._refresh_data_age_button_states()
-
-    profit_block = ttk.Frame(left)
-    profit_block.grid(row=row + 1, column=0, columnspan=3, padx=side_pad, pady=(2, 8), sticky="ew")
-    ttk.Label(profit_block, text="Min Profit (After Tax, K)").pack(anchor="center")
-    profit_inner = ttk.Frame(profit_block)
-    profit_inner.pack(anchor="center", pady=(2, 0))
-    self.min_est_profit_var = tk.StringVar(value="")
-    self.min_est_profit_entry = ttk.Entry(profit_inner, textvariable=self.min_est_profit_var, width=10)
-    self.min_est_profit_entry.pack(side="left", padx=(0, 4))
-    ttk.Button(profit_inner, text="Apply", width=6, command=self._apply_min_est_profit_from_panel).pack(side="left")
+    _label("Min profit (K)")
+    self.min_est_profit_var = tk.StringVar(self.root, value="")
+    self.min_est_profit_entry = ttk.Entry(bar, textvariable=self.min_est_profit_var, width=8)
+    self.min_est_profit_entry.pack(side="left")
     self.min_est_profit_entry.bind("<Return>", lambda _e: self._apply_min_est_profit_from_panel())
     self.min_est_profit_entry.bind("<FocusOut>", lambda _e: self._sync_min_est_profit_panel_from_preset())
     self._sync_min_est_profit_panel_from_preset()
 
-    left.grid_rowconfigure(2000, weight=1)
-    bottom_actions = ttk.Frame(left)
-    bottom_actions.grid(row=3000, column=0, columnspan=3, sticky="sew", padx=side_pad, pady=(10, 6))
-    ttk.Button(bottom_actions, text="Run Flip Finder", command=self.run_finder).pack(fill="x", pady=(0, 6))
-    ttk.Button(bottom_actions, text="Clear All Filters", command=self.clear_all_filters).pack(fill="x", pady=(0, 6))
-    ttk.Button(bottom_actions, text="Export to CSV", command=self.export_csv).pack(fill="x", pady=(0, 8))
+    more = ttk.Button(bar, text="More...", width=8)
+    more.config(command=lambda: _show_flip_more_menu(self, more))
+    more.pack(side="left", padx=(12, 0))
 
-    auto_outer = ttk.Frame(bottom_actions)
-    auto_outer.pack(fill="x", pady=(0, 8))
-    auto_inner = ttk.Frame(auto_outer)
-    auto_inner.pack(anchor="center")
-    self.flipping_filters_auto_frame = auto_inner
-    self.auto_var = tk.BooleanVar(value=True)
-    ttk.Checkbutton(auto_inner, text="Auto-refresh every", variable=self.auto_var, command=self.toggle_auto).pack(side="left")
-    self.interval_entry = ttk.Entry(auto_inner, width=6)
-    self.interval_entry.pack(side="left", padx=(5, 0))
-    self.interval_entry.insert(0, "60")
-    ttk.Label(auto_inner, text="seconds").pack(side="left", padx=(5, 0))
+def _build_flip_status_row(self, parent) -> None:
+    row = ttk.Frame(parent)
+    row.pack(fill="x", pady=(0, 4))
+    self.flip_refresh_lbl = ttk.Label(row, text="Click Run Flip Finder to load flips", anchor="e")
+    self.flip_refresh_lbl.pack(side="right", padx=(12, 0))
+    self.filter_label = ttk.Label(row, text="", foreground="#2ecc71")
+    self.filter_label.pack(side="right", padx=(12, 0))
+    self.preset_state_label = ttk.Label(row, text="", foreground="#ffe485")
+    self.preset_state_label.pack(side="right", padx=(12, 0))
+    self.offer_lifecycle_var = tk.StringVar(self.root, value="Lifecycle: loading...")
+    self.offer_lifecycle_lbl = ttk.Label(row, textvariable=self.offer_lifecycle_var, anchor="w")
+    self.offer_lifecycle_lbl.pack(side="left", fill="x", expand=True)
 
-    left.grid_columnconfigure(0, weight=1)
-    left.grid_columnconfigure(1, weight=0)
-    left.grid_columnconfigure(2, weight=0)
-    self._update_preset_state_label()
+def _show_flip_more_menu(self, button) -> None:
+    menu = tk.Menu(self.root, tearoff=0)
+    self._style_menu(menu)
+    menu.add_command(label="Edit preset filters", command=self.open_preset_filter_window)
+    menu.add_command(label="Save preset", command=self.save_preset)
+    menu.add_command(label="Delete preset", command=self.delete_preset)
+    menu.add_separator()
+    menu.add_command(label="Clear all filters", command=self.clear_all_filters)
+    everything = bool(self.config.get("flip_all_columns", False))
+    menu.add_command(label="Show fewer columns" if everything else "Show all columns", command=lambda: _set_all_flip_columns(self, not everything))
+    menu.add_separator()
+    menu.add_command(label="Export to CSV", command=self.export_csv)
+    menu.add_command(label="Refresh offer lifecycle", command=self._refresh_offer_lifecycle_strip)
+    try:
+        menu.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
+    finally:
+        menu.grab_release()
 
-    def _configure_width_cap() -> None:
-        try:
-            required_width = 0
-            if hasattr(self, "flipping_filters_frame"):
-                self.flipping_filters_frame.update_idletasks()
-                required_width = safe_int(self.flipping_filters_frame.winfo_reqwidth(), 0)
-            if required_width <= 0 and hasattr(self, "flipping_filters_auto_frame"):
-                self.flipping_filters_auto_frame.update_idletasks()
-                required_width = safe_int(self.flipping_filters_auto_frame.winfo_reqwidth(), 0)
-            self.flipping_filters_max_width = max(220, required_width + 10)
-            self._enforce_flipping_panel_width()
-        except Exception:
-            self.logger.debug("Failed to configure flipping panel width cap", exc_info=True)
+def _set_all_flip_columns(self, everything: bool) -> None:
+    self.config["flip_all_columns"] = everything
+    self.tree["displaycolumns"] = FLIP_COLUMNS if everything else FLIP_MAIN_COLUMNS
+    self.save_config()
 
-    self.flipping_paned.bind("<Configure>", self._enforce_flipping_panel_width, add="+")
-    self.flipping_paned.bind("<ButtonPress-1>", self._on_flipping_paned_press, add="+")
-    self.flipping_paned.bind("<B1-Motion>", self._on_flipping_paned_drag, add="+")
-    self.flipping_paned.bind("<ButtonRelease-1>", self._on_flipping_paned_release, add="+")
-    self.root.after(0, _configure_width_cap)
-    self.root.after(0, self._refresh_offer_lifecycle_strip)
+def _search_changed(self) -> None:
+    """Filter a moment after the last key, not on every key."""
+    if getattr(self, "_search_job", None):
+        self.root.after_cancel(self._search_job)
+
+    def _apply() -> None:
+        self._search_job = None
+        self.apply_all_filters()
+    self._search_job = self.root.after(120, _apply)
+
+def _reset_flipping_panel_width(self) -> None:
+    """The bottom bar's arrow button: back to the default split between the table and the item panel."""
+    if hasattr(self, "flip_split"):
+        self.flip_split.sashpos(0, max(500, self.flip_split.winfo_width() - 400))
+
+def _flip_by_iid(self, iid: str) -> Optional[Dict[str, Any]]:
+    return getattr(self, "_shown_flips", {}).get(iid)
+
+def _show_selected_flip(self) -> None:
+    selected = self.tree.selection()
+    row = _flip_by_iid(self, selected[0]) if selected else None
+    if row:  # nothing selected: the item was filtered away, so keep showing the last one
+        self.flip_details.show(row, getattr(self, "world", "main"))
+
+def _add_flip_to_favorites(self, row: Dict[str, Any]) -> None:
+    if row["id"] in self.favorites:
+        messagebox.showinfo("Favorites", f"{row['name']} is already a favorite.")
+    else:
+        self.add_to_favorites(row["id"], row["name"])
+
+def _load_price_history(self, item_id: int, step: str, on_done, on_error) -> None:
+    path = f"timeseries?id={int(item_id)}&timestep={step}"
+    _background_refresh(self, "PriceHistory").start(
+        lambda: _cached_prices(path, "RYUREXUltimateFlipper - Ryurex"), on_done, on_error)
 
 def get_col_name(self, col):
-    col_map = {
-        "#1": "item", "#2": "buy", "#3": "sell", "#4": "net_sell", "#5": "ppu",
-        "#6": "limit", "#7": "gp", "#8": "profit_after_tax", "#9": "roi", "#10": "bvol", "#11": "svol",
-        "#12": "quality", "#13": "time_sell", "#14": "trend", "#15": "block",
-    }
-    return col_map.get(col, None)
+    """Column key for "#3" and the like. Asks the table, because columns can be hidden."""
+    try:
+        return self.tree.column(col, "id") or None
+    except tk.TclError:
+        return None
 
 def show_flipping_menu(self, event):
     item = self.tree.identify_row(event.y)
     if not item: return
-    values = self.tree.item(item, "values")
-    name = values[0].split(" (ID ")[0]
-    item_id = int(values[0].split(" (ID ")[1][:-1])
+    row = _flip_by_iid(self, item)
+    if not row: return
+    name, item_id = row["name"], row["id"]
     col = self.tree.identify_column(event.x)
     col_name = self.get_col_name(col)
     menu = tk.Menu(self.root, tearoff=0)
@@ -252,18 +274,19 @@ def show_flipping_menu(self, event):
 
 def on_tree_click(self, event):
     try:
-        col = self.tree.identify_column(event.x)
-        item = self.tree.identify_row(event.y)
-        if not item: return
-        if col == "#1" and item in self.url_map:
-            webbrowser.open(self.url_map[item])
-        elif col == "#15":  # Block column
-            values = self.tree.item(item, "values")
-            name = values[0].split(" (ID ")[0]
-            item_id = int(values[0].split(" (ID ")[1][:-1])
-            self.block_item(item_id, name)
+        row = _flip_by_iid(self, self.tree.identify_row(event.y))
+        if row and self.get_col_name(self.tree.identify_column(event.x)) == "block":
+            self.block_item(row["id"], row["name"])
     except Exception as e:
         self.logger.exception("Error in on_tree_click: %s", e)
+
+def on_tree_double_click(self, event):
+    """Double-click or Enter opens the item's page."""
+    selected = self.tree.selection()
+    on_row = getattr(event, "keysym", "") == "Return" or self.tree.identify_row(event.y)
+    row = _flip_by_iid(self, selected[0]) if selected and on_row else None
+    if row:
+        open_item_page(row.get("url", ""))
 
 def load_preset(self):
     p = self.preset_var.get()
@@ -410,6 +433,9 @@ def apply_all_filters(self):
         results = self._apply_base_result_filters()
         for col, (min_val, max_val) in self.column_filters.items():
             results = self._apply_single_column_filter(results, col, min_val, max_val)
+        sort_by = getattr(self, "_flip_sort", None)
+        if sort_by:  # the chosen order survives a refresh
+            results = sorted(results, key=lambda row: self._flip_sort_value(row, sort_by[0]), reverse=sort_by[1])
         self.filtered_results = results
         self.display_results(results)
     except Exception as e:
@@ -447,6 +473,8 @@ def _flip_sort_value(self, row: Dict[str, Any], col_name: str) -> Any:
             return row.get("limit", 0) or 0
         if col_name == "time_sell":
             return row.get("sell_time", "") or ""
+        if col_name == "trend":
+            return {"bullish": 3, "sideways": 2, "bearish": 1}.get(str(row.get("trend", "") or "").lower(), 0)
         if col_name == "profit_after_tax":
             return (row.get("profit_unit", 0) or 0) * (row.get("limit", 0) or row.get("qty", 0) or 0)
         return 0
@@ -455,29 +483,26 @@ def _flip_sort_value(self, row: Dict[str, Any], col_name: str) -> Any:
 
 def handle_sort_click(self, event):
     try:
-        col = self.tree.identify_column(event.x)
-        if col and self.tree.identify_region(event.x, event.y) == "heading":
-            col_name = self.get_col_name(col)
-            if not col_name: return
-            reverse = getattr(self, f"{col_name}_reverse", False)
-            reverse = not reverse
-            setattr(self, f"{col_name}_reverse", reverse)
-            self.filtered_results.sort(
-                key=lambda row: self._flip_sort_value(row, col_name),
-                reverse=reverse,
-            )
-            self.display_results(self.filtered_results)
+        if self.tree.identify_region(event.x, event.y) != "heading":
+            return
+        col_name = self.get_col_name(self.tree.identify_column(event.x))
+        if not col_name or col_name == "block":
+            return
+        before = getattr(self, "_flip_sort", None)
+        # a first click gives the highest numbers first, or names from A to Z
+        self._flip_sort = (col_name, not before[1] if before and before[0] == col_name else col_name != "item")
+        self._ensure_flipping_tree_columns()
+        self.apply_all_filters()
     except Exception as e:
         self.logger.exception("Error in handle_sort_click: %s", e)
 
 def toggle_auto(self):
-    if self.auto_var.get():
-        self.auto_refresh()
-    else:
-        if hasattr(self, "auto_job"):
-            self.root.after_cancel(self.auto_job)
+    self.auto_refresh()  # starts, or stops when the box is off
 
 def auto_refresh(self):
+    if getattr(self, "auto_job", None):  # never two timers
+        self.root.after_cancel(self.auto_job)
+        self.auto_job = None
     if not self.auto_var.get(): return
     try:
         interval = max(30, int(self.interval_entry.get() or "60")) * 1000
@@ -487,31 +512,70 @@ def auto_refresh(self):
     self.auto_job = self.root.after(interval, self.auto_refresh)
 
 def run_finder(self):
+    """Scan for flips in the background. The old rows stay on screen until the new ones are ready."""
     try:
         self.save_config()
+        # Everything that reads widgets happens here, on the Tk thread; the scan itself only gets plain values.
         filters = self.get_filters()
-        self.tree.delete(*self.tree.get_children())
-        top, _ = self.calculate_flips(filters)
         preset_name = self.preset_var.get().strip() if hasattr(self, "preset_var") else "Custom"
+        variants = self._build_core_variant_filters_for_retry(filters)
+        relaxed_filters, did_relax = self._relax_preset_filters_for_retry(filters)
+        world = getattr(self, "world", "main")
 
-        min_target = max(20, min(120, safe_int(filters.get("n", 100), 100)))
-        if preset_name not in ("", "Custom") and len(top) < min_target:
-            top = self._run_multi_variant_core_scan(filters, top)
+        def _done(result):
+            if getattr(self, "world", "main") != world:  # switched economy during the scan: these prices are wrong now
+                _set_refresh_status(self, "flip_refresh_lbl", "")
+                return
+            try:
+                top, was_relaxed = result
+                _set_refresh_status(self, "preset_state_label", f"{preset_name} (auto-relaxed)" if was_relaxed else "")
+                self.all_results = top
+                self.apply_all_filters()
+                self._refresh_offer_lifecycle_strip()
+                _set_refresh_status(self, "flip_refresh_lbl", f"Updated {time.strftime('%H:%M:%S')}")
+            except Exception as exc:
+                _failed(exc)
 
-        if not top:
-            relaxed_filters, did_relax = self._relax_preset_filters_for_retry(filters)
-            if did_relax:
-                top, _ = self.calculate_flips(relaxed_filters)
-                if top and hasattr(self, "preset_state_label"):
-                    self.preset_state_label.config(text=f"{self.preset_var.get()} (auto-relaxed)")
-        self.all_results = top
-        self.apply_all_filters()
-        self._refresh_offer_lifecycle_strip()
+        def _failed(exc):
+            if isinstance(exc, PricesUnavailable):
+                _set_refresh_status(self, "flip_refresh_lbl", "Prices unavailable, list not updated")
+                return
+            _set_refresh_status(self, "flip_refresh_lbl", "Refresh failed, list not updated (see flipper.log)")
+            self.logger.error("Flip scan failed", exc_info=exc)
+
+        _set_refresh_status(self, "flip_refresh_lbl", "Refreshing...")
+        _background_refresh(self, "FlipFinder").start(
+            lambda: self._scan_flips(filters, preset_name, variants, relaxed_filters if did_relax else None),
+            _done, _failed,
+        )
     except Exception as e:
         messagebox.showerror("Error", f"Failed: {e}")
 
-def _run_multi_variant_core_scan(self, base_filters: Dict[str, Any], seed_rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    variants = self._build_core_variant_filters_for_retry(base_filters)
+def _scan_flips(
+    self,
+    filters: Dict[str, Any],
+    preset_name: str,
+    variants: List[Dict[str, Any]],
+    relaxed_filters: Optional[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], bool]:
+    """Worker thread: one download, then every scan pass on those same prices. Returns (rows, preset was relaxed)."""
+    market = self._fetch_flip_market_data("RYUREXUltimateFlipper - Ryurex")
+    top, _ = self.calculate_flips(filters, market)
+    min_target = max(20, min(120, safe_int(filters.get("n", 100), 100)))
+    if preset_name not in ("", "Custom") and len(top) < min_target:
+        top = self._run_multi_variant_core_scan(filters, top, variants, market)
+    if not top and relaxed_filters is not None:
+        top, _ = self.calculate_flips(relaxed_filters, market)
+        return top, bool(top)
+    return top, False
+
+def _run_multi_variant_core_scan(
+    self,
+    base_filters: Dict[str, Any],
+    seed_rows: List[Dict[str, Any]],
+    variants: List[Dict[str, Any]],
+    market: Tuple[Any, ...],
+) -> List[Dict[str, Any]]:
     if not variants:
         return seed_rows
 
@@ -523,7 +587,7 @@ def _run_multi_variant_core_scan(self, base_filters: Dict[str, Any], seed_rows: 
 
     target_n = max(200, safe_int(base_filters.get("n", 200), 200))
     for vf in variants:
-        rows, _ = self.calculate_flips(vf)
+        rows, _ = self.calculate_flips(vf, market)
         for row in rows:
             item_id = safe_int(row.get("id"), 0)
             if item_id <= 0:
@@ -637,7 +701,7 @@ def _relax_preset_filters_for_retry(self, filters: Dict[str, Any]) -> Tuple[Dict
 def get_filters(self) -> dict:
     # More permissive defaults
     f = {
-        "bank": safe_int(self._get_core_filter_text("bank", "1000000000"), 1_000_000_000),
+        "bank": safe_int(self.config.get("bank", 100_000_000), 100_000_000),  # in gp; the filter text is in millions
         "n": FLIP_RESULTS_FIXED_N,
         "aggr": max(0.0, min(0.5, safe_float(self._get_core_filter_text("aggr", "0.10"), 0.10))),
         "min_vol_24h": 0,
@@ -661,14 +725,13 @@ def get_filters(self) -> dict:
     # est_enable and related fields removed
     return f
 
-def _fetch_flip_market_data(self, ua: str) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any]]:
-    mapping = get_json("mapping", ua)
-    latest = get_json("latest", ua).get("data", {})
-    try:
-        daily = get_json("24h", ua).get("data", {})
-    except Exception:
-        daily = get_json("5m", ua).get("data", {})
-    return mapping, latest, daily
+def _fetch_flip_market_data(self, ua: str) -> Tuple[List[Dict[str, Any]], Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+    """(item list, latest prices, 24h volumes, 1h averages) for one refresh."""
+    mapping = _cached_prices("mapping", ua)
+    latest = _price_table("latest", ua) if isinstance(mapping, list) and mapping else {}
+    if not latest:
+        raise PricesUnavailable("no item list or latest prices")
+    return mapping, latest, _price_table("24h", ua), _price_table("1h", ua)
 
 def _get_momentum_adjustment(self, item_id: int) -> Tuple[str, float, float]:
     trend_label: str = ""
@@ -758,7 +821,7 @@ def _build_flip_row(
         debug_reasons.append(f"sell <= buy: {sell} <= {buy}")
         return None
 
-    tax = ge_tax(sell) if f["use_tax"] else 0
+    tax = resale_cost(sell, item.get("name")) if f["use_tax"] else 0
     profit = sell - buy - tax
     if profit <= 0:
         debug_reasons.append(f"profit <= 0: {profit}")
@@ -769,6 +832,10 @@ def _build_flip_row(
     vol = min(vol_buy, vol_sell) if vol_buy and vol_sell else 0
     if vol < f["min_vol_24h"]:
         debug_reasons.append(f"vol < min_vol_24h: {vol} < {f['min_vol_24h']}")
+        return None
+
+    if 0 < f["bank"] < buy:  # a bank of 0 means not filled in
+        debug_reasons.append(f"buy > bank: {buy} > {f['bank']}")
         return None
 
     stability = calculate_price_stability(high, low)
@@ -832,44 +899,53 @@ def _build_flip_row(
         "debug": debug_reasons,
     }
 
-def _fill_missing_trends(self, rows: List[Dict[str, Any]], latest: Dict[str, Any], ua: str) -> None:
+def _fill_missing_trends(self, rows: List[Dict[str, Any]], latest: Dict[str, Any], ua: str,
+                         hourly: Optional[Dict[str, Any]] = None) -> None:
     """Give rows without a history-based trend the live one. Display only: it never changes the score."""
     missing = [r for r in rows if not r.get("trend")]
     if not missing:
         return
     try:
-        hourly = get_json("1h", ua).get("data", {}) or {}
+        if hourly is None:
+            hourly = get_json("1h", ua).get("data", {}) or {}
         for r in missing:
             key = str(r["id"])
             r["trend"] = live_trend(latest.get(key) or {}, hourly.get(key) or {})
     except Exception:
         self.logger.debug("Live trend unavailable", exc_info=True)
 
-def calculate_flips(self, f: dict):
+def calculate_flips(self, f: dict, market: Optional[Tuple[Any, ...]] = None):
     ua = "RYUREXUltimateFlipper - Ryurex"
-    mapping, latest, daily = self._fetch_flip_market_data(ua)
+    mapping, latest, daily, hourly = market or self._fetch_flip_market_data(ua)
     blocked = {b["id"] for b in self.blocklist}
     rows: List[Dict[str, Any]] = []
     now_ts = int(time.time())
     _members_only: bool = f.get("members_only", bool(self.config.get("members_only", True)))
+    damaged = 0
+    seen = set()
     for item in mapping:
-        if _members_only and not item.get("members", False):
-            continue
-        iid = item["id"]
-        if iid in blocked:
-            continue
-        l = latest.get(str(iid))
-        if not l:
-            continue
-        d = daily.get(str(iid), {})
-        row = self._build_flip_row(item, l, d, f, now_ts)
-        if row:
-            rows.append(row)
+        try:
+            if _members_only and not item.get("members", False):
+                continue
+            iid = item["id"]
+            if iid in blocked or iid in seen:
+                continue
+            l = latest.get(str(iid))
+            if not l:
+                continue
+            row = self._build_flip_row(item, l, daily.get(str(iid)) or {}, f, now_ts)
+            if row:
+                rows.append(row)
+                seen.add(iid)
+        except (AttributeError, KeyError, TypeError, ValueError, ArithmeticError):
+            damaged += 1  # one bad row in the feed must not cost the whole list
+    if damaged:
+        self.logger.warning("Flip scan skipped %d damaged item rows", damaged)
     # Sort by multiple criteria: prioritize high total profit, then high ROI, then high per-unit profit
     # This prevents small cheap items from dominating the list
     rows.sort(key=lambda x: (x["est_profit"], x["roi_pct"], x["profit_unit"]), reverse=True)
     top_rows = rows[:f["n"]]  # FLIP_RESULTS_FIXED_N=500; the dead max(...,200) wrapper removed
-    self._fill_missing_trends(top_rows, latest, ua)
+    self._fill_missing_trends(top_rows, latest, ua, hourly)
     return top_rows, "24h"
 
 def record_flips(self, flips: list, timeframe: str):
@@ -879,29 +955,18 @@ def record_flips(self, flips: list, timeframe: str):
     pass
 
 def _ensure_flipping_tree_columns(self) -> None:
-    cols = (
-        "item", "buy", "sell", "net_sell", "ppu", "limit", "gp", "profit_after_tax", "roi",
-        "bvol", "svol", "quality", "time_sell", "trend", "block",
-    )
-    if self.tree["columns"] != cols:
-        self.tree["columns"] = cols
-        headers = {
-            "item": "Item", "buy": "Buy (GE price)", "sell": "Sell (GE price)",
-            "net_sell": "Sell after tax", "ppu": "Profit/unit (after tax)", "limit": "Buy Limit",
-            "gp": "GP for limit", "profit_after_tax": "Profit at limit (after tax)", "roi": "ROI %",
-            "bvol": "Daily Buy Vol", "svol": "Daily Sell Vol",
-            "quality": "Quality", "time_sell": "Time to Sell",
-            "trend": "Trend", "block": "",
-        }
-        widths = {
-            "item": 300, "buy": 100, "sell": 100, "net_sell": 100, "ppu": 140, "limit": 80, "gp": 110,
-            "profit_after_tax": 160, "roi": 70, "bvol": 95, "svol": 95,
-            "quality": 80, "time_sell": 95,
-            "trend": 110, "block": 70,
-        }
-        for col in cols:
-            self.tree.heading(col, text=headers.get(col, col))
-            self.tree.column(col, width=widths.get(col, 80), anchor="center")
+    """Create the columns once, and mark the sorted one."""
+    if tuple(self.tree["columns"]) != FLIP_COLUMNS:
+        self.tree["columns"] = FLIP_COLUMNS
+        self.tree["displaycolumns"] = FLIP_COLUMNS if self.config.get("flip_all_columns", False) else FLIP_MAIN_COLUMNS
+        for col, (_heading, width) in FLIP_COLUMN_SPECS.items():
+            anchor = "w" if col == "item" else "center" if col in ("quality", "trend", "block") else "e"
+            self.tree.column(col, width=width, minwidth=150 if col == "item" else 45, stretch=col == "item", anchor=anchor)
+            self.tree.heading(col, anchor=anchor)
+    sort_by = getattr(self, "_flip_sort", None)
+    for col, (heading, _width) in FLIP_COLUMN_SPECS.items():
+        mark = (" \u25bc" if sort_by[1] else " \u25b2") if sort_by and sort_by[0] == col else ""
+        self.tree.heading(col, text=heading + mark)
 
 def _build_explainability_chips(self, row: Dict[str, Any]) -> str:
     chips: List[str] = []
@@ -943,15 +1008,15 @@ def _format_flipping_tree_row(self, row: Dict[str, Any]) -> Tuple[Any, ...]:
     # profit per unit after the 2% tax, times the full buy limit: what one full limit earns
     profit_after_tax = safe_int(row.get("profit_unit", 0), 0) * (limit or max(0, safe_int(row.get("qty", 0), 0)))
     trend_text = {
-        "bullish": "🟢 Bull (Buy)",
-        "bearish": "🔴 Bear (Sell)",
-        "sideways": "🟡 Side",
-    }.get((row.get("trend", "") or "").lower(), "⚪ None")
+        "bullish": "▲ Bull (Buy)",
+        "bearish": "▼ Bear (Sell)",
+        "sideways": "Side",
+    }.get((row.get("trend", "") or "").lower(), "-")
     # Trend stays short; the explainability chips are in the right-click menu ("Trend details")
     gp_for_limit = safe_int(row.get("buy", 0), 0) * (limit or max(0, safe_int(row.get("qty", 0), 0)))
     quality = str(row.get("quality", "") or "-")
     return (
-        f"{row.get('name', 'Unknown')} (ID {row.get('id', 0)})",
+        str(row.get("name", "Unknown")),
         f"{row.get('buy', 0):,}",
         f"{row.get('sell', 0):,}",
         f"{safe_int(row.get('net_sell', row.get('sell', 0)), 0):,}",
@@ -969,27 +1034,51 @@ def _format_flipping_tree_row(self, row: Dict[str, Any]) -> Tuple[Any, ...]:
     )
 
 def display_results(self, top):
+    """Show these rows by changing the table, not rebuilding it: the scroll position and selection stay."""
     try:
-        self.tree.delete(*self.tree.get_children())
-        if not top:
-            return
         self._ensure_flipping_tree_columns()
-        self.tree.tag_configure("trend_bull", foreground=self._TREND_TAG_COLORS["trend_bull"])
-        self.tree.tag_configure("trend_bear", foreground=self._TREND_TAG_COLORS["trend_bear"])
-        self.tree.tag_configure("trend_side", foreground=self._TREND_TAG_COLORS["trend_side"])
-        self.tree.tag_configure("trend_none", foreground=self._TREND_TAG_COLORS["trend_none"])
-        self.url_map = {}
+        before = getattr(self, "_shown_flips", {})
+        shown: Dict[str, Dict[str, Any]] = {}
+        changed: List[str] = []
         for r in top:
+            iid = str(r.get("id"))
+            if iid in shown:
+                continue
             try:
+                values = self._format_flipping_tree_row(r)
                 trend = (r.get("trend", "") or "").lower()
-                tag = "trend_bull" if trend == "bullish" else "trend_bear" if trend == "bearish" else "trend_side" if trend == "sideways" else "trend_none"
-                iid = self.tree.insert("", "end", values=self._format_flipping_tree_row(r), tags=(tag,))
-                self.url_map[iid] = r.get("url", "")
+                tag = {"bullish": "trend_bull", "bearish": "trend_bear", "sideways": "trend_side"}.get(trend, "trend_none")
+                old = before.get(iid)
+                if not self.tree.exists(iid):
+                    self.tree.insert("", "end", iid=iid, values=values, tags=(tag,))
+                elif old is not r:
+                    if old and (old.get("buy"), old.get("sell")) != (r.get("buy"), r.get("sell")):
+                        changed.append(iid)
+                        self.tree.item(iid, values=values, tags=(tag, "changed"))
+                    else:
+                        self.tree.item(iid, values=values, tags=(tag,))
+                shown[iid] = r
             except Exception as e:
                 self.logger.exception("Failed to display result row: %s", e)
-                continue
+        gone = [iid for iid in self.tree.get_children() if iid not in shown]
+        if gone:
+            self.tree.delete(*gone)
+        if list(self.tree.get_children()) != list(shown):
+            self.tree.set_children("", *shown)
+        self._shown_flips = shown
+        if changed:
+            self.root.after(1500, lambda: _clear_changed_marks(self, changed))
+        details = getattr(self, "flip_details", None)
+        current = shown.get(str(details.item_id)) if details else None
+        if current:
+            details.show(current, getattr(self, "world", "main"))
     except Exception as e:
         self.logger.exception("Error in display_results: %s", e)
+
+def _clear_changed_marks(self, iids: List[str]) -> None:
+    for iid in iids:
+        if self.tree.exists(iid):
+            self.tree.item(iid, tags=[t for t in self.tree.item(iid, "tags") if t != "changed"])
 
 def export_csv(self):
     try:
@@ -1058,6 +1147,8 @@ def setup_favorites_tab(self):
     search_fav_frame = ttk.Frame(container)
     search_fav_frame.pack(fill="x", pady=(0,5))
     ttk.Label(search_fav_frame, text="Search Favorites:").pack(side="left")
+    self.fav_refresh_lbl = ttk.Label(search_fav_frame, text="", width=34, anchor="e")
+    self.fav_refresh_lbl.pack(side="right", padx=5)
     self.fav_search_entry = ttk.Entry(search_fav_frame, textvariable=self.fav_search_var, width=50)
     self.fav_search_entry.pack(side="left", fill="x", expand=True, padx=5)
     self.fav_search_var.trace_add("write", self.apply_fav_filters)
@@ -1102,7 +1193,7 @@ def on_fav_heading_click(self, event):
     if region != "heading": return
     col = self.fav_tree.identify_column(event.x)
     col_map = {
-        "#1": "name", "#2": "buy", "#3": "sell", "#4": "margin", "#5": "roi", "#6": "vol", "#8": "trend"
+        "#1": "name", "#2": "buy", "#3": "sell", "#4": "profit", "#5": "roi", "#6": "vol", "#8": "trend"
     }
     sort_key = col_map.get(col)
     if not sort_key:
@@ -1112,11 +1203,6 @@ def on_fav_heading_click(self, event):
         if sort_key == "name":
             v = r.get(sort_key, "")
             return v.lower() if isinstance(v, str) else str(v)
-        elif sort_key == "profit_after_tax":
-            # Calculate profit after tax from margin
-            margin = r.get("margin", 0)
-            profit_after_tax = margin - round(margin * 0.02)
-            return profit_after_tax
         else:
             v = r.get(sort_key, 0)
             try:
@@ -1152,7 +1238,7 @@ def show_fav_menu(self, event):
 
 def get_fav_col_name(self, col):
     col_map = {
-        "#1": "item", "#2": "buy", "#3": "sell", "#4": "margin", "#5": "roi", "#6": "vol", "#8": "trend",
+        "#1": "item", "#2": "buy", "#3": "sell", "#4": "profit_after_tax", "#5": "roi", "#6": "vol", "#8": "trend",
     }
     return col_map.get(col, None)
 
@@ -1235,8 +1321,8 @@ def _apply_fav_column_filter(
     if col == "profit_after_tax":
         return [
             r for r in results
-            if (min_val is None or (r["sell"] - math.ceil(r["sell"] * 0.02) - r["buy"]) >= min_val)
-            and (max_val is None or (r["sell"] - math.ceil(r["sell"] * 0.02) - r["buy"]) <= max_val)
+            if (min_val is None or r["profit"] >= min_val)
+            and (max_val is None or r["profit"] <= max_val)
         ]
     if col == "roi":
         return [
@@ -1274,14 +1360,12 @@ def display_fav_results(self, results):
         )
 
 def _format_fav_tree_row(self, row: Dict[str, Any]) -> Tuple[str, str, str, str, str, str, str, str, str, str]:
-    tax = math.ceil(row["sell"] * 0.02)
-    profit = row["sell"] - tax - row["buy"]
     last_traded = humanize_time(row.get("high_time", 0))
     return (
         row["name"],
         f"{row['buy']:,}",
         f"{row['sell']:,}",
-        f"{profit:,}",
+        f"{row['profit']:,}",
         f"{row['roi']:.2f}%",
         f"{row['vol']:,}",
         last_traded,
@@ -1296,13 +1380,10 @@ def remove_fav(self, iid):
     self.refresh_favorites()
 
 def _fetch_favorites_market_data(self, ua: str) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
-    latest = get_json("latest", ua).get("data", {})
-    one_hour = get_json("1h", ua).get("data", {})
-    try:
-        daily = get_json("24h", ua).get("data", {})
-    except Exception:
-        daily = get_json("5m", ua).get("data", {})
-    return latest, one_hour, daily
+    latest = _price_table("latest", ua)
+    if not latest:
+        raise PricesUnavailable("no latest prices")
+    return latest, _price_table("1h", ua), _price_table("24h", ua)
 
 def _build_favorite_result_row(
     self,
@@ -1320,8 +1401,8 @@ def _build_favorite_result_row(
     high_time = safe_int(data.get("highTime", 0))
     if low <= 0 or high <= 0:
         return None
-    margin = high - low
-    roi = (margin / low) * 100 if low > 0 else 0
+    profit = high - low - resale_cost(high, name)
+    roi = profit / low * 100
     vol_high = safe_int(daily.get(str(item_id), {}).get("highPriceVolume", 0))
     vol_low = safe_int(daily.get(str(item_id), {}).get("lowPriceVolume", 0))
     vol = vol_high + vol_low
@@ -1330,7 +1411,7 @@ def _build_favorite_result_row(
         "name": name,
         "buy": low,
         "sell": high,
-        "margin": margin,
+        "profit": profit,
         "roi": roi,
         "vol": vol,
         "high_time": high_time,
@@ -1338,17 +1419,38 @@ def _build_favorite_result_row(
     }
 
 def refresh_favorites(self):
-    self.fav_all_results = []
-    if not self.favorites:
+    """Reload favorite prices in the background. The old rows stay on screen until the new ones are ready."""
+    shown = getattr(self, "fav_all_results", None) or []
+    self.fav_all_results = [r for r in shown if r["id"] in self.favorites]
+    if not self.favorites or len(self.fav_all_results) != len(shown):
+        self.apply_fav_filters()  # a removed favorite disappears at once
+    wanted = list(self.favorites)
+    world = getattr(self, "world", "main")
+
+    def _load() -> List[Dict[str, Any]]:
+        if not wanted:
+            return []
+        latest, one_hour, daily = self._fetch_favorites_market_data("RYUREXUltimateFlipper - Favorites")
+        rows = [self._build_favorite_result_row(item_id, latest, one_hour, daily) for item_id in wanted]
+        return [r for r in rows if r]
+
+    def _done(rows: List[Dict[str, Any]]) -> None:
+        if getattr(self, "world", "main") != world:  # switched economy during the download
+            _set_refresh_status(self, "fav_refresh_lbl", "")
+            return
+        self.fav_all_results = rows
         self.apply_fav_filters()
-        return
-    ua = "RYUREXUltimateFlipper - Favorites"
-    latest, one_hour, daily = self._fetch_favorites_market_data(ua)
-    for item_id in self.favorites:
-        row = self._build_favorite_result_row(item_id, latest, one_hour, daily)
-        if row:
-            self.fav_all_results.append(row)
-    self.apply_fav_filters()
+        _set_refresh_status(self, "fav_refresh_lbl", f"Updated {time.strftime('%H:%M:%S')}")
+
+    def _failed(exc: Exception) -> None:
+        if isinstance(exc, PricesUnavailable):
+            _set_refresh_status(self, "fav_refresh_lbl", "Prices unavailable, list not updated")
+            return
+        _set_refresh_status(self, "fav_refresh_lbl", "Refresh failed")
+        self.logger.error("Favorites refresh failed", exc_info=exc)
+
+    _set_refresh_status(self, "fav_refresh_lbl", "Refreshing...")
+    _background_refresh(self, "Favorites").start(_load, _done, _failed)
 
 def add_to_favorites(self, item_id: int, name: str):
     if item_id not in self.favorites:
@@ -1402,6 +1504,8 @@ def apply_flipping_favorites_overrides(cls) -> None:
     cls.get_col_name = get_col_name
     cls.show_flipping_menu = show_flipping_menu
     cls.on_tree_click = on_tree_click
+    cls.on_tree_double_click = on_tree_double_click
+    cls._reset_flipping_panel_width = _reset_flipping_panel_width
     cls.load_preset = load_preset
     cls.open_filter_dialog = open_filter_dialog
     cls.clear_all_filters = clear_all_filters
@@ -1414,6 +1518,7 @@ def apply_flipping_favorites_overrides(cls) -> None:
     cls.toggle_auto = toggle_auto
     cls.auto_refresh = auto_refresh
     cls.run_finder = run_finder
+    cls._scan_flips = _scan_flips
     cls._run_multi_variant_core_scan = _run_multi_variant_core_scan
     cls._build_core_variant_filters_for_retry = _build_core_variant_filters_for_retry
     cls._relax_preset_filters_for_retry = _relax_preset_filters_for_retry

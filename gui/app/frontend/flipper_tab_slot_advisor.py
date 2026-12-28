@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from flipper_api_notifier import get_json
-from flipper_utils import safe_float, safe_int
+from flipper_utils import resale_cost, safe_float, safe_int
 
 
 HAS_SLOT_ADVISOR = False
@@ -95,7 +95,7 @@ def setup_slot_advisor_tab(self):
     col_w = {
         "Slot": 42, "Item": 145, "Type": 48, "Status": 72,
         "Your Price": 82, "Market Hi": 82, "Market Lo": 82,
-        "Action": 82, "Suggested": 95, "GP Impact": 90, "Fill %": 56,
+        "Action": 140, "Suggested": 95, "GP Impact": 90, "Fill %": 56,
     }
     for col in cols:
         self.slot_tree.heading(col, text=col)
@@ -113,6 +113,10 @@ def setup_slot_advisor_tab(self):
     self.slot_tree.tag_configure("OK",        foreground="#cdd6f4")
     self.slot_tree.tag_configure("NO_DATA",   foreground="#585b70")
     self.slot_tree.tag_configure("NO_PRICE",  foreground="#585b70")
+    self.slot_tree.tag_configure("HOLD_LOSS", foreground="#f38ba8")
+    self.slot_tree.tag_configure("LOWER_BID", foreground="#fab387")
+    self.slot_tree.tag_configure("RAISE_ASK", foreground="#fab387")
+    self.slot_tree.tag_configure("COLLECT_CANCELLED", foreground="#fab387")
 
     # ── Bottom pane: Price Predictions ────────────────────────────────
     pred_lf = ttk.LabelFrame(slot_pw, text="Price Predictions")
@@ -245,7 +249,7 @@ def setup_slot_advisor_tab(self):
     self.pred_tree.tag_configure("pred_neutral",     foreground="#cdd6f4")
 
     # ── Shared state ──────────────────────────────────────────────────
-    self.slot_detail_lbl = ttk.Label(slot_lf, text="", wraplength=500, anchor="w")
+    self.slot_detail_lbl = ttk.Label(slot_lf, text="", wraplength=1000, anchor="w")
     self.slot_detail_lbl.grid(row=2, column=0, sticky="ew", padx=6, pady=(2, 4))
     self.slot_tree.bind("<<TreeviewSelect>>", self._slot_on_select)
 
@@ -271,8 +275,8 @@ def _slot_sync_to_tracker(self, actions: list):
         # Unique key per offer so we don't double-insert across refreshes
         key = (act.item_name, act.is_buy, act.offer_price or 0, act.qty_total)
 
-        # SELL_NOW = buy order fully filled → record as open flip (need to sell)
-        if act.action == "SELL_NOW" and act.is_buy:
+        # SELL_NOW or HOLD_LOSS = buy order fully filled → record as open flip (need to sell)
+        if act.action in ("SELL_NOW", "HOLD_LOSS") and act.is_buy:
             if key not in self._synced_slot_keys:
                 self._synced_slot_keys.add(key)
                 existing = cur.execute(
@@ -327,7 +331,7 @@ def _slot_sync_to_tracker(self, actions: list):
                     rid, buy_p, qty = row
                     buy_p = buy_p or 0
                     qty   = qty or act.qty_total or 1
-                    tax   = ge_tax(sell_p) if sell_p else 0
+                    tax   = resale_cost(sell_p, act.item_name) if sell_p else 0
                     ppu   = sell_p - buy_p - tax
                     est   = ppu * qty
                     roi   = (est / (buy_p * qty) * 100) if buy_p and qty else 0.0
@@ -401,6 +405,10 @@ def _compute_slot_report(self, character: Optional[str]):
         ua = "RYUREXUltimateFlipper - SlotAdvisor"
         latest_raw = get_json("latest", ua).get("data", {})
         live_prices = self._slot_live_prices_from_latest(latest_raw)
+        names = getattr(self, "item_name_map", None) or {}
+        for offer in offers:  # the tax depends on the name, which the plugin does not always send
+            if offer["item_name"] in ("", f"item#{offer['item_id']}"):
+                offer["item_name"] = names.get(offer["item_id"]) or offer["item_name"]
 
         actions = _fu_analyze_offers(offers, live_prices)
         self.root.after(0, lambda a=actions, f=free: self._slot_populate(a, f))

@@ -684,7 +684,8 @@ def _compute_conversion_report(self, scan_id: int):
         agg1h = self._conversion_int_lookup(agg1h_raw)
         blocked = {b["id"] for b in self.blocklist}
 
-        results = _compute_conversions_fn(latest, agg1h, self.item_name_map, blocked)
+        limits = {i["id"]: i.get("limit") or 0 for i in self.mapping}
+        results = _compute_conversions_fn(latest, agg1h, self.item_name_map, blocked, limits)
         for row in results:
             row["trend"] = self._trend_from_raw(safe_int(row.get("output_id"), 0), lat_raw, agg1h_raw)
         filtered = [
@@ -793,7 +794,7 @@ def _compute_conv_alch_report(self, scan_id: int):
             except Exception:
                 continue
 
-        results.sort(key=lambda x: x["pot_profit"], reverse=True)
+        results.sort(key=lambda x: (x["profit_per_hour"], x["profit_per_alch"]), reverse=True)
         if not self._conv_after_safe(
             lambda r=results, n=nat_high, sid=scan_id: self._conv_alch_populate(r, n, sid),
             "conv-alch-populate",

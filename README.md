@@ -33,6 +33,7 @@ Live prices, flip suggestions, charts and flip tracking, with every profit shown
 | Look at prices and flips | Open [ryurexflipper.bond](https://ryurexflipper.bond) | No |
 | Use it inside the game | Install the RuneLite plugin (not on the Plugin Hub yet) | Yes, free |
 | Use the app on Windows | [Build](#build-the-app) the exe edition or the Python edition | Yes, free |
+| Use the separate Java app on Windows | [Build the Java app](#the-java-app) | Not for prices |
 | Have the website on my own PC too | Press **Local Dashboard** in the app: [locally or with Docker](#start-locally-or-with-docker) | Yes, free |
 | Run it from the source code | [Start one Docker container](#run-it-yourself) | Your own |
 
@@ -145,6 +146,19 @@ Copy the whole folder and keep all files together. Then log in with your free `!
 edition installs its packages into a `.venv` folder and needs the internet.
 
 More detail: [install and update](docs/10-install-and-update.md) and [build from source](docs/12-build-from-source.md).
+
+### The Java app
+
+There is also a desktop app written in Java. It is a separate program with its own settings: it does not need Python, the
+engine or Docker, and shows prices without a key. It is newer and has no Market Intel, no flip log to edit and no paper
+trader. You need a JDK, version 17 or newer:
+
+```powershell
+cd C:\build\Ryurexflipper\gui\java
+powershell -ExecutionPolicy Bypass -File build.ps1 -Jdk "C:\Program Files\Java\jdk-23"
+```
+
+Then start `dist\RyurexFlipperJava\RyurexFlipperJava.exe`. More in [its own readme](gui/java/README.md).
 
 ### Start locally or with Docker
 
@@ -330,6 +344,7 @@ gold.
 | Folder | What is in it |
 |---|---|
 | [`gui/`](gui) | The engine and the desktop app (Python) |
+| [`gui/java/`](gui/java) | The separate desktop app in Java |
 | [`web/`](web) | The website (Next.js) |
 | [`head/`](head) | The account service (Python) |
 | [`scripts/`](scripts), [`release/`](release) | Start and build scripts, and the Docker files of the editions |

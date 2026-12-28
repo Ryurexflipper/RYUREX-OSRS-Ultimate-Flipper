@@ -564,7 +564,7 @@ def flip_tracker_add_manual(self):
             messagebox.showerror("Missing", "Item name is required.", parent=dlg)
             return
 
-        ppu_net, est, roi, ts = self._manual_flip_metrics(buy, sell, qty)
+        ppu_net, est, roi, ts = self._manual_flip_metrics(buy, sell, qty, name)
 
         if not getattr(self, "conn", None):
             messagebox.showerror("DB Error", "Database not available.", parent=dlg)

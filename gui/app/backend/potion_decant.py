@@ -30,6 +30,7 @@ _DOSE_NAME = re.compile(r"^(.*)\(([1-4])\)$")
 _NOT_POTIONS = (
     "necklace", "ring", "amulet", "bracelet", "glory", "skills", "wealth", "passage", "burning", "waterskin",
     "slaughter", "expeditious", "digsite", "flamtaer", "teleport", "pie", "pizza", "cake", "sapling", "seed",
+    "olive oil", "sacred oil",
 )
 
 

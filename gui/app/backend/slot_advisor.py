@@ -7,9 +7,13 @@ The plugin is the only source: no other RuneLite plugin's files are read.
 Actions returned:
   RAISE_BID   – market moved >1% above your bid, suggest raise
   LOWER_ASK   – your ask >1% above market, suggest lower
+  LOWER_BID   – your bid is >1% above market hi, you offer more than needed
+  RAISE_ASK   – your ask is >1% below market lo, you ask less than needed
   ABORT       – stale >2h AND drift >5%, cancel and re-enter
   SELL_NOW    – item fully bought, show suggested sell price + margin
+  HOLD_LOSS   – item bought, selling now loses GP; shows the break-even sell price
   COMPLETE    – order already sold/bought (collect GP)
+  COLLECT_CANCELLED – cancelled offer, its slot stays taken until you collect it
   OK          – on track, no action needed
   NO_DATA     – no live price available
   NO_PRICE    – the plugin did not send the offer's listed price
@@ -24,7 +28,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
-from app.backend.ge_tax import ge_tax
+from app.backend.ge_tax import BOND_NAME, ge_tax, is_exempt, resale_cost
 
 log = logging.getLogger(__name__)
 
@@ -51,7 +55,7 @@ class SlotAction:
     item_id: int
     item_name: str
     is_buy: bool
-    status: str          # BUYING / SELLING / BOUGHT / SOLD
+    status: str          # BUYING / SELLING / BOUGHT / SOLD / CANCELLED_BUY / CANCELLED_SELL
     offer_price: int
     qty_filled: int
     qty_total: int
@@ -173,7 +177,7 @@ def current_offers(character: Optional[str] = None, data: Optional[dict] = None)
         if iid and name:
             id_to_name[iid] = name
 
-    active_statuses = {"BUYING", "SELLING", "BOUGHT", "SOLD"}
+    active_statuses = {"BUYING", "SELLING", "BOUGHT", "SOLD", "CANCELLED_BUY", "CANCELLED_SELL"}  # cancelled keeps its slot
     result = []
     for slot_str, offer in last_offers.items():
         st = str(_offer_value(offer, "st", "state", default="EMPTY") or "EMPTY")
@@ -213,6 +217,23 @@ def free_slots(character: Optional[str] = None, data: Optional[dict] = None) -> 
     return TOTAL_SLOTS - len(occupied)
 
 
+def _price(value: object) -> Optional[int]:
+    """A live price as whole GP; None when there is none (also 0 or NaN from a price table)."""
+    try:
+        price = int(value or 0)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return price if price > 0 else None
+
+
+def break_even(paid: int, name: str) -> int:
+    """The lowest sell price that gives back at least what was paid, after tax (for a bond: after the fee)."""
+    price = paid
+    while price - resale_cost(price, name) < paid:
+        price = paid + resale_cost(price, name)
+    return price
+
+
 def analyze_offers(offers: list[dict], live_prices: dict[int, dict]) -> list[SlotAction]:
     """
     Cross-reference active offers against live prices.
@@ -236,13 +257,14 @@ def analyze_offers(offers: list[dict], live_prices: dict[int, dict]) -> list[Slo
         age_s      = time.time() - started if started > 0 else 0
 
         lp = live_prices.get(iid, {})
-        hi: Optional[int] = lp.get("high")
-        lo: Optional[int] = lp.get("low")
+        hi = _price(lp.get("high"))
+        lo = _price(lp.get("low"))
+        name        = offer["item_name"]  # the tax depends on the name
 
         base = dict(
             slot=offer["slot"],
             item_id=iid,
-            item_name=offer["item_name"],
+            item_name=name,
             is_buy=offer["is_buy"],
             status=st,
             offer_price=your_price,
@@ -257,23 +279,39 @@ def analyze_offers(offers: list[dict], live_prices: dict[int, dict]) -> list[Slo
             actions.append(SlotAction(**base, action="COMPLETE", detail="Sold — collect GP"))
             continue
 
+        if st.startswith("CANCELLED"):
+            what, done = ("buy", "bought") if offer["is_buy"] else ("sell", "sold")
+            actions.append(SlotAction(**base, action="COLLECT_CANCELLED", detail=(
+                f"Cancelled {what} offer, {offer['qty_filled']:,} of {offer['qty_total']:,} {done}."
+                " Collect it: the slot stays taken until you do.")))
+            continue
+
+        # ── Bought, still to be sold ───────────────────────────────────────
+        # The offer price stands for what was paid; the plugin does not send the GP spent.
         if st == "BOUGHT":
             if not hi:
                 actions.append(SlotAction(**base, action="NO_DATA",
                                           detail="No live price for sell suggestion"))
-            else:
-                tax     = _ge_tax(hi)
-                sell_at = hi - 1
-                net_ea  = hi - tax
-                gross   = net_ea - your_price if your_price > 0 else None
-                qty     = offer["qty_filled"]
-                gp_tot  = gross * qty if gross is not None else None
-                mpct    = f"{gross/your_price:+.1%}" if (gross and your_price > 0) else ""
-                detail  = f"List at {sell_at:,} → net {net_ea:,}/ea after 2% tax"
-                if gross is not None:
-                    detail += f" | margin {gross:+,} ({mpct}) × {qty:,} = {gp_tot:+,}"
-                actions.append(SlotAction(**base, action="SELL_NOW",
-                                          suggested_price=sell_at, gp_impact=gp_tot, detail=detail))
+                continue
+            sell_at = max(1, hi - 1)
+            net_ea  = sell_at - resale_cost(sell_at, name)
+            gross   = net_ea - your_price if your_price > 0 else None
+            qty     = offer["qty_filled"]
+            gp_tot  = gross * qty if gross is not None else None
+            after   = (" after the 10% bond fee" if str(name).strip().lower() == BOND_NAME
+                       else ", no tax on this item" if is_exempt(name) else " after 2% tax")
+            if gross is not None and gross < 0:
+                actions.append(SlotAction(**base, action="HOLD_LOSS", gp_impact=gp_tot, detail=(
+                    f"Selling at {sell_at:,} gives {net_ea:,}/ea{after}: {gross:+,} ({gross/your_price:+.1%})"
+                    f" on your {your_price:,}, {gp_tot:+,} for {qty:,}. Break-even sell price:"
+                    f" {break_even(your_price, name):,}. Market now: high {hi:,}, low "
+                    + (f"{lo:,}" if lo else "unknown") + ". Wait or sell: your choice.")))
+                continue
+            detail = f"List at {sell_at:,} → net {net_ea:,}/ea{after}"
+            if gross is not None:
+                detail += f" | margin {gross:+,} ({gross/your_price:+.1%}) × {qty:,} = {gp_tot:+,}"
+            actions.append(SlotAction(**base, action="SELL_NOW",
+                                      suggested_price=sell_at, gp_impact=gp_tot, detail=detail))
             continue
 
         # ── No price recorded ──────────────────────────────────────────────
@@ -285,6 +323,20 @@ def analyze_offers(offers: list[dict], live_prices: dict[int, dict]) -> list[Slo
         # ── No live market data ────────────────────────────────────────────
         if hi is None and lo is None:
             actions.append(SlotAction(**base, action="NO_DATA", detail="No live price available"))
+            continue
+
+        # ── Offers that pay more, or ask less, than the market needs ───────
+        filling = (" Such an offer normally fills at once at the best counter offer,"
+                   " so this matters mostly if it is still open.")
+        if offer["is_buy"] and hi and (your_price - hi) / hi > RAISE_BID_THRESHOLD:
+            actions.append(SlotAction(**base, action="LOWER_BID", suggested_price=hi, detail=(
+                f"Bid {your_price:,} is {(your_price - hi) / hi:+.1%} above market hi {hi:,}"
+                f" → {hi:,} is enough.{filling}")))
+            continue
+        if not offer["is_buy"] and lo and (lo - your_price) / lo > LOWER_ASK_THRESHOLD:
+            actions.append(SlotAction(**base, action="RAISE_ASK", suggested_price=lo, detail=(
+                f"Ask {your_price:,} is {(lo - your_price) / lo * 100:.1f}% below market lo {lo:,}"
+                f" → {lo:,} is enough.{filling}")))
             continue
 
         qty_rem = max(0, offer["qty_total"] - offer["qty_filled"])
@@ -299,7 +351,7 @@ def analyze_offers(offers: list[dict], live_prices: dict[int, dict]) -> list[Slo
                     actions.append(SlotAction(
                         **base, action="ABORT",
                         suggested_price=new_p, gp_impact=-extra_cost,
-                        detail=(f"Stale {age_s/3600:.1f}h, market {drift:+.1%} above bid"
+                        detail=(f"No change for {age_s/3600:.1f} h, market {drift:+.1%} above bid"
                                 f" — cancel & re-enter at {new_p:,}"),
                     ))
                 else:
@@ -318,17 +370,17 @@ def analyze_offers(offers: list[dict], live_prices: dict[int, dict]) -> list[Slo
         # ── Active sell offer ──────────────────────────────────────────────
         elif not offer["is_buy"] and hi:
             drift   = (your_price - hi) / hi
-            new_p   = hi - 1
+            new_p   = max(1, hi - 1)
             # GP impact: difference in after-tax revenue for remaining qty
-            old_rev = (your_price - _ge_tax(your_price)) * qty_rem
-            new_rev = (new_p - _ge_tax(new_p)) * qty_rem
+            old_rev = (your_price - _ge_tax(your_price, name)) * qty_rem
+            new_rev = (new_p - _ge_tax(new_p, name)) * qty_rem
             impact  = new_rev - old_rev
             if drift > LOWER_ASK_THRESHOLD:
                 if age_s > ABORT_AGE_SECONDS and drift > ABORT_DRIFT_THRESHOLD:
                     actions.append(SlotAction(
                         **base, action="ABORT",
                         suggested_price=new_p, gp_impact=impact,
-                        detail=(f"Stale {age_s/3600:.1f}h, ask {drift:+.1%} above market"
+                        detail=(f"No change for {age_s/3600:.1f} h, ask {drift:+.1%} above market"
                                 f" — cancel & re-enter at {new_p:,}"),
                     ))
                 else:

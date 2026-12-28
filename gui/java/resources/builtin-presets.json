@@ -1,0 +1,102 @@
+{
+ "Safe High-Vol": {
+  "bank": "50000000",
+  "n": "500",
+  "aggr": "0.08",
+  "min_daily_vol": 1500,
+  "max_data_age_min": "30",
+  "use_tax": true,
+  "min_roi": 0.8,
+  "min_profit_unit": 400
+ },
+ "Quick Flips (Low Risk)": {
+  "bank": "50000000",
+  "n": "500",
+  "aggr": "0.07",
+  "min_daily_vol": 1500,
+  "max_data_age_min": "30",
+  "use_tax": true,
+  "min_roi": 1.0,
+  "min_profit_unit": 900
+ },
+ "Mid-Range Profit": {
+  "bank": "100000000",
+  "n": "500",
+  "aggr": "0.12",
+  "min_daily_vol": 800,
+  "max_data_age_min": "30",
+  "use_tax": true,
+  "min_profit_unit": 2000,
+  "min_roi": 1.4
+ },
+ "Overnight (Slow Safe)": {
+  "bank": "200000000",
+  "n": "500",
+  "aggr": "0.20",
+  "min_daily_vol": 400,
+  "max_data_age_min": "60",
+  "use_tax": true,
+  "min_profit_unit": 900,
+  "min_roi": 1.0
+ },
+ "High Margin Flips": {
+  "bank": "100000000",
+  "n": "500",
+  "aggr": "0.18",
+  "min_daily_vol": 400,
+  "max_data_age_min": "30",
+  "use_tax": true,
+  "min_profit_unit": 7500,
+  "min_roi": 2.0
+ },
+ "Premium Items (5M+)": {
+  "bank": "500000000",
+  "n": "500",
+  "aggr": "0.12",
+  "min_daily_vol": 200,
+  "max_data_age_min": "60",
+  "use_tax": true,
+  "min_buy_price": 5000000,
+  "min_profit_unit": 20000,
+  "min_roi": 1.4
+ },
+ "Tax Free (Low Margin)": {
+  "bank": "50000000",
+  "n": "500",
+  "aggr": "0.05",
+  "min_daily_vol": 1500,
+  "max_data_age_min": "30",
+  "use_tax": false,
+  "max_buy_price": 49,
+  "min_profit_unit": 1
+ },
+ "Aggressive High ROI": {
+  "bank": "100000000",
+  "n": "500",
+  "aggr": "0.25",
+  "min_daily_vol": 400,
+  "max_data_age_min": "30",
+  "use_tax": true,
+  "min_roi": 3.2,
+  "min_profit_unit": 2000
+ },
+ "Big Value Items (10M+)": {
+  "bank": "1000000000",
+  "n": "500",
+  "aggr": "0.12",
+  "min_daily_vol": 200,
+  "max_data_age_min": "60",
+  "use_tax": true,
+  "min_buy_price": 12677472,
+  "min_profit_unit": 32000,
+  "min_roi": 1.4
+ },
+ "All Items (Explore)": {
+  "bank": "100000000",
+  "n": "500",
+  "aggr": "0.15",
+  "min_daily_vol": 200,
+  "max_data_age_min": "60",
+  "use_tax": true
+ }
+}

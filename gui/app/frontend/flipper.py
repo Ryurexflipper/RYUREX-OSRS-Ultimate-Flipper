@@ -344,6 +344,19 @@ def _resolve_discord_status() -> Tuple[str, str]:
         return status_text, "#ff5c7a"
     return "Not Authorized", "#ff5c7a"
 
+def _roll_log(name: str, max_bytes: int = 5_000_000) -> None:
+    """Move a log that has grown too large aside, keeping one older copy."""
+    path = os.path.join(LOGS_DIR, name)
+    try:
+        if os.path.getsize(path) > max_bytes:
+            os.replace(path, path + ".1")
+    except OSError:
+        pass  # no log yet, or another program has it open: try again next start
+
+
+for _log_name in ("flipper.log", "crash.log", "fatal.log"):
+    _roll_log(_log_name)
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -389,6 +402,7 @@ def _write_crash(exc_type, exc_value, exc_tb) -> None:
     msg = "".join(lines)
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     header = f"\n{'='*80}\nCRASH at {timestamp}\n{'='*80}\n"
+    _roll_log("crash.log")  # an error that keeps repeating must not fill the disk
     try:
         with open(CRASH_LOG_FILE, "a", encoding="utf-8") as f:
             f.write(header + msg)
@@ -459,6 +473,7 @@ except Exception as e:
 try:
     from app.frontend.flipper_utils import (
         ge_tax,
+        resale_cost,
         choose_prices,
         extract_timeseries_df,
         extract_latest_df,
@@ -498,6 +513,7 @@ try:
 except Exception:
     _flipper_utils_mod = importlib.import_module("flipper_utils")
     ge_tax = _flipper_utils_mod.ge_tax
+    resale_cost = _flipper_utils_mod.resale_cost
     choose_prices = _flipper_utils_mod.choose_prices
     extract_timeseries_df = _flipper_utils_mod.extract_timeseries_df
     extract_latest_df = _flipper_utils_mod.extract_latest_df
@@ -1794,7 +1810,7 @@ class UltimateFlipper:
         if spread <= 0:
             return None
 
-        tax = ge_tax(sell_avg)
+        tax = resale_cost(sell_avg, name)
         margin = spread - tax
         eff_sell = sell_avg - tax
         if margin <= 0:
@@ -2288,7 +2304,7 @@ class UltimateFlipper:
                     continue
 
                 qty = min(total_buy_qty, total_sell_qty)
-                tax = ge_tax(avg_sell)
+                tax = resale_cost(avg_sell, data.get("name"))
                 profit_unit = avg_sell - tax - avg_buy
                 est_profit = profit_unit * qty
                 roi = (est_profit / (avg_buy * qty)) * 100 if avg_buy * qty > 0 else 0.0
@@ -2336,7 +2352,7 @@ class UltimateFlipper:
                 if avg_buy <= 0 or avg_sell <= 0 or qty <= 0:
                     continue
 
-                tax = ge_tax(avg_sell)
+                tax = ge_tax(avg_sell, sell_data.get("name"))
                 profit_unit = avg_sell - tax - avg_buy
                 est_profit = profit_unit * qty
                 roi = (est_profit / (avg_buy * qty) * 100) if avg_buy * qty > 0 else 0.0
@@ -2472,14 +2488,39 @@ class UltimateFlipper:
     def load_config(self) -> dict:
         try:
             if os.path.exists(CONFIG_FILE):
-                with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                    cfg = json.load(f)
+                cfg = self._read_config_file(CONFIG_FILE)
                 self._config_seen = json.loads(json.dumps(cfg))
                 cfg = self._migrate_colors(cfg)
                 return cfg
         except Exception as e:
             self.logger.exception("Failed to load config; using defaults: %s", e)
+            self._keep_damaged_config(CONFIG_FILE)
         return {}
+
+    @staticmethod
+    def _read_config_file(path: str, attempts: int = 5) -> dict:
+        """Read the settings, trying again while another program has the file open for a moment."""
+        for attempt in range(attempts):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    cfg = json.load(f)
+                break
+            except OSError:
+                if attempt == attempts - 1:
+                    raise
+                time.sleep(0.1)
+        if not isinstance(cfg, dict):
+            raise ValueError("settings file does not hold a settings object")
+        return cfg
+
+    def _keep_damaged_config(self, path: str) -> None:
+        """The next save writes default settings over the file, so keep a copy to recover favorites and presets from."""
+        try:
+            copy = f"{path}.damaged-{time.strftime('%Y%m%d-%H%M%S')}"
+            shutil.copy2(path, copy)
+            self.logger.error("Settings could not be read. A copy was kept at %s", copy)
+        except OSError as e:
+            self.logger.error("Could not keep a copy of the unreadable settings: %s", e)
 
     # V1 web-palette trend tag colors — single source of truth for all treeviews.
     _TREND_TAG_COLORS: Dict[str, str] = {
@@ -3463,7 +3504,8 @@ class UltimateFlipper:
             self.logger.error("Web Next.js project folder missing: %s", WEB_ROOT)
             return False
         if sys.platform == "win32":
-            command = ["cmd.exe", "/c", f'cd /d "{WEB_ROOT}" && npm run dev -- --hostname 127.0.0.1 --port 3670']
+            # no quoted path in here: Popen escapes the quotes in a way cmd.exe cannot read
+            command = ["cmd.exe", "/c", "npm", "run", "dev", "--", "--hostname", "127.0.0.1", "--port", "3670"]
         else:
             npm_cmd = shutil.which("npm")
             if not npm_cmd:
@@ -4808,7 +4850,7 @@ class UltimateFlipper:
     def _get_core_filter_text(self, key: str, default: str) -> str:
         if key == "bank":
             gp = safe_int(self.config.get("bank", default), safe_int(default, 100_000_000))
-            return str(max(0, gp // 1_000_000))
+            return f"{max(0, gp) / 1_000_000:.6f}".rstrip("0").rstrip(".")  # 0.5 for 500K, not 0
         if key == "max_data_age_min":
             label = self.data_age_preset_var.get() if hasattr(self, "data_age_preset_var") else "30m"
             return str(self._data_age_minutes_from_label(label))
@@ -5507,7 +5549,7 @@ class UltimateFlipper:
     def get_filters(self) -> dict:
         # More permissive defaults
         f = {
-            "bank": safe_int(self._get_core_filter_text("bank", "1000000000"), 1_000_000_000),
+            "bank": safe_int(self.config.get("bank", 100_000_000), 100_000_000),  # in gp; the filter text is in millions
             "n": FLIP_RESULTS_FIXED_N,
             "aggr": max(0.0, min(0.5, safe_float(self._get_core_filter_text("aggr", "0.10"), 0.10))),
             "min_vol_24h": 0,
@@ -5770,7 +5812,7 @@ class UltimateFlipper:
             if _DEBUG_FLIP: debug_reasons.append(f"sell <= buy: {sell} <= {buy}")  # noqa: E701
             return None
 
-        tax = ge_tax(sell) if f["use_tax"] else 0
+        tax = resale_cost(sell, item.get("name")) if f["use_tax"] else 0
         profit = sell - buy - tax
         if profit <= 0:
             if _DEBUG_FLIP: debug_reasons.append(f"profit <= 0: {profit}")  # noqa: E701
@@ -6712,8 +6754,11 @@ class UltimateFlipper:
             families = _potion_decant.find_potion_families(self.mapping)
             day = get_json("24h", "RYUREXUltimateFlipper - Potions").get("data", {})
             share = max(1, min(100, int(getattr(self, "potion_share_pct", 10)))) / 100.0
+            blocked = {b["id"] for b in getattr(self, "blocklist", [])}
             for fam in families:
                 name = fam["name"]
+                if blocked & {fam["ids"][3], fam["ids"][4]}:
+                    continue
                 routes = _potion_decant.build_routes(_potion_decant.dose_snapshot(fam, latest, six_hour, day), share=share)
                 # Potions & Saplings is the proven 3>4 flip only (buy 3 dose, sell 4 dose); other routes live in Potion Decant.
                 best = next((r for r in routes if r["from"] == 3 and r["to"] == 4), None)
@@ -6779,10 +6824,13 @@ class UltimateFlipper:
         if _potion_decant is None or not getattr(self, "mapping", None):
             return rows
         share = max(1, min(100, int(getattr(self, "potion_share_pct", 10)))) / 100.0
+        blocked = {b["id"] for b in getattr(self, "blocklist", [])}
         for fam in _potion_decant.find_potion_families(self.mapping):
             routes = _potion_decant.build_routes(_potion_decant.dose_snapshot(fam, latest, six_hour, day), share=share)
             for r in routes:
                 if r["from"] == r["to"] or (r["from"] == 3 and r["to"] == 4):
+                    continue
+                if blocked & {r["buyItemId"], r["sellItemId"]}:
                     continue
                 if not (r["profitPerDose"] > 0 and r["plan4h"]["profitGp"] > 0):
                     continue
@@ -6927,19 +6975,25 @@ class UltimateFlipper:
     ) -> Tuple[List[Tuple[Any, ...]], List[Tuple[Any, ...]]]:
         active_rows: List[Tuple[Any, ...]] = []
         hidden_rows: List[Tuple[Any, ...]] = []
+        blocked = {b["id"] for b in getattr(self, "blocklist", [])}
+        plant_pot = 5354  # a sapling is a seed planted in a filled plant pot, so the pot is bought too
+
+        def price(item_id: int, side: str, average: str) -> int:
+            return safe_int((latest.get(str(item_id)) or {}).get(side)
+                            or (one_hour.get(str(item_id)) or {}).get(average) or 0)
+
+        pot = price(plant_pot, "low", "avgLowPrice")
         for tree in TREE_DATA:
             item_id = safe_int(tree.get("id_sap"), 0)
-            seed = latest.get(str(tree["id_seed"]))
-            sap = latest.get(str(tree["id_sap"]))
-            if not seed or not sap:
+            if blocked & {tree["id_seed"], item_id, plant_pot}:
                 continue
-            buy = safe_int(seed.get("low"))
-            sell = safe_int(sap.get("high"))
-            if buy <= 0 or sell <= 0:
+            buy = price(tree["id_seed"], "low", "avgLowPrice")
+            sell = price(item_id, "high", "avgHighPrice")
+            if buy <= 0 or sell <= 0 or pot <= 0:
                 continue
-            cost = buy * 200
+            cost = (buy + pot) * 200
             ret = sell * 200
-            tax = math.ceil(ret * 0.02)
+            tax = ge_tax(sell) * 200
             profit_after_tax = ret - tax - cost
             roi = profit_after_tax / cost * 100 if cost else 0
             vol_seed_6h = safe_int(six_hour.get(str(tree["id_seed"]), {}).get("lowPriceVolume", 0)) + safe_int(six_hour.get(str(tree["id_seed"]), {}).get("highPriceVolume", 0))
@@ -7197,7 +7251,7 @@ class UltimateFlipper:
                 if low <= 0 or high <= 0:
                     continue
 
-                margin = high - low - ge_tax(high)
+                margin = high - low - resale_cost(high, item.get("name"))
                 if margin <= 0:
                     continue
 
@@ -7677,7 +7731,7 @@ class UltimateFlipper:
         if region != "heading": return
         col = self.fav_tree.identify_column(event.x)
         col_map = {
-            "#1": "name", "#2": "buy", "#3": "sell", "#4": "margin", "#5": "roi", "#6": "vol", "#8": "trend"
+            "#1": "name", "#2": "buy", "#3": "sell", "#4": "profit", "#5": "roi", "#6": "vol", "#8": "trend"
         }
         sort_key = col_map.get(col)
         if not sort_key:
@@ -7687,11 +7741,6 @@ class UltimateFlipper:
             if sort_key == "name":
                 v = r.get(sort_key, "")
                 return v.lower() if isinstance(v, str) else str(v)
-            elif sort_key == "profit_after_tax":
-                # Calculate profit after tax from margin
-                margin = r.get("margin", 0)
-                profit_after_tax = margin - round(margin * 0.02)
-                return profit_after_tax
             else:
                 v = r.get(sort_key, 0)
                 try:
@@ -7727,7 +7776,7 @@ class UltimateFlipper:
 
     def get_fav_col_name(self, col):
         col_map = {
-            "#1": "item", "#2": "buy", "#3": "sell", "#4": "margin", "#5": "roi", "#6": "vol", "#8": "trend",
+            "#1": "item", "#2": "buy", "#3": "sell", "#4": "profit_after_tax", "#5": "roi", "#6": "vol", "#8": "trend",
         }
         return col_map.get(col, None)
 
@@ -7809,8 +7858,8 @@ class UltimateFlipper:
         if col == "profit_after_tax":
             return [
                 r for r in results
-                if (min_val is None or (r["sell"] - math.ceil(r["sell"] * 0.02) - r["buy"]) >= min_val)
-                and (max_val is None or (r["sell"] - math.ceil(r["sell"] * 0.02) - r["buy"]) <= max_val)
+                if (min_val is None or r["profit"] >= min_val)
+                and (max_val is None or r["profit"] <= max_val)
             ]
         if col == "roi":
             return [
@@ -7850,14 +7899,12 @@ class UltimateFlipper:
             )
 
     def _format_fav_tree_row(self, row: Dict[str, Any]) -> Tuple[str, str, str, str, str, str, str, str, str, str]:
-        tax = math.ceil(row["sell"] * 0.02)
-        profit = row["sell"] - tax - row["buy"]
         last_traded = humanize_time(row.get("high_time", 0))
         return (
             row["name"],
             f"{row['buy']:,}",
             f"{row['sell']:,}",
-            f"{profit:,}",
+            f"{row['profit']:,}",
             f"{row['roi']:.2f}%",
             f"{row['vol']:,}",
             last_traded,
@@ -7896,8 +7943,8 @@ class UltimateFlipper:
         high_time = safe_int(data.get("highTime", 0))
         if low <= 0 or high <= 0:
             return None
-        margin = high - low
-        roi = (margin / low) * 100 if low > 0 else 0
+        profit = high - low - resale_cost(high, name)
+        roi = profit / low * 100
         vol_high = safe_int(daily.get(str(item_id), {}).get("highPriceVolume", 0))
         vol_low = safe_int(daily.get(str(item_id), {}).get("lowPriceVolume", 0))
         vol = vol_high + vol_low
@@ -7906,7 +7953,7 @@ class UltimateFlipper:
             "name": name,
             "buy": low,
             "sell": high,
-            "margin": margin,
+            "profit": profit,
             "roi": roi,
             "vol": vol,
             "high_time": high_time,
@@ -8677,19 +8724,32 @@ class UltimateFlipper:
                 self.alerts[index]["notified"] = False
         self.display_alerts()
 
-    def _fetch_alerts_market_data(self, ua: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    def _fetch_alerts_market_data(self, ua: str) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
+        """Newest prices, and the volumes of a day and of the latest full hour. Volumes only when an alert needs them."""
         latest = get_json("latest", ua).get("data", {})
-        try:
-            daily = get_json("24h", ua).get("data", {})
-        except Exception:
-            daily = get_json("5m", ua).get("data", {})
-        return latest, daily
+        if not any(a.get("volume_spike") for a in list(self.alerts)):
+            return latest, {}, {}
+        return latest, get_json("24h", ua).get("data") or {}, self._newest_full_hour(ua)
+
+    def _newest_full_hour(self, ua: str) -> Dict[str, Any]:
+        """Volumes of the hour that just ended. The feed's plain 1h answer runs an hour behind, so the hour itself is
+        asked for. Until the feed has it, the hour before is used."""
+        world, start = getattr(self, "world", "main"), int(time.time()) // 3600 * 3600 - 3600
+        kept_world, kept_start, kept = getattr(self, "_alert_hour", ("", 0, {}))
+        if kept_world == world and kept_start == start:
+            return kept
+        hour = get_json(f"1h?timestamp={start}", ua).get("data") or {}
+        if hour:
+            self._alert_hour = (world, start, hour)
+            return hour
+        return kept if kept_world == world and kept_start == start - 3600 else get_json("1h", ua).get("data") or {}
 
     def _evaluate_single_alert(
         self,
         alert: Dict[str, Any],
         latest: Dict[str, Any],
         daily: Dict[str, Any],
+        hour: Dict[str, Any],
     ) -> Optional[Tuple[str, str]]:
         item_id = alert["id"]
         data = latest.get(str(item_id))
@@ -8698,14 +8758,14 @@ class UltimateFlipper:
 
         low = safe_int(data.get("low"))
         high = safe_int(data.get("high"))
-        vol_today = safe_int(daily.get(str(item_id), {}).get("volume", 0))
-        avg_vol = safe_int(daily.get(str(item_id), {}).get("avgHighPriceVolume", 0)) or 1
+        traded = lambda table: sum(safe_int((table.get(str(item_id)) or {}).get(k), 0) for k in ("highPriceVolume", "lowPriceVolume"))
+        volume, usual = traded(hour), max(1.0, traded(daily) / 24)  # the usual hour is a 24th of a day
         hit = False
         msg_parts: List[str] = []
 
-        if alert.get("volume_spike", False) and vol_today > avg_vol * self.volume_spike_multiplier:
+        if alert.get("volume_spike", False) and daily and volume >= usual * self.volume_spike_multiplier:
             hit = True
-            msg_parts.append(f"Volume spike: {vol_today:,} (avg {avg_vol:,})")
+            msg_parts.append(f"Volume spike: {volume:,} traded in the latest full hour, {volume / usual:.1f} times the usual {round(usual):,}")
         if alert["buy_alert"] is not None and low > 0 and low <= alert["buy_alert"]:
             hit = True
             msg_parts.append(f"Buy <= {alert['buy_alert']:,} (now {low:,})")
@@ -8738,12 +8798,12 @@ class UltimateFlipper:
         """Background worker: fetch prices, evaluate alert conditions, post UI updates to main thread."""
         try:
             ua = "RYUREXUltimateFlipper - Alerts"
-            latest, daily = self._fetch_alerts_market_data(ua)
+            latest, daily, hour = self._fetch_alerts_market_data(ua)
 
             notifications: list[tuple[str, str]] = []  # (name, message)
             for alert in list(self.alerts):  # snapshot to avoid mutation during iteration
                 try:
-                    note = self._evaluate_single_alert(alert, latest, daily)
+                    note = self._evaluate_single_alert(alert, latest, daily, hour)
                     if note:
                         notifications.append(note)
                 except Exception:
@@ -9832,6 +9892,9 @@ class UltimateFlipper:
         # Global kill-switch: when _AUTO_REFRESH_DISABLED is True all tab auto-refresh
         # is suppressed. Flip the class flag to False to re-enable.
         if self._AUTO_REFRESH_DISABLED:
+            self._cancel_auto_refresh_job("auto_job")
+            if getattr(self, "auto_var", None) and self.auto_var.get() and self._selected_notebook_tab() == str(self.flipping_frame):
+                self.auto_refresh()  # the user switched it on: go on when they come back to the Flipping tab
             return
         selected = self._selected_notebook_tab()
         if not selected:
@@ -10258,7 +10321,7 @@ class UltimateFlipper:
                 continue
             if iid <= 0 or qty <= 0 or buy <= 0 or sell <= 0:
                 continue
-            ppu = sell - ge_tax(sell) - buy
+            ppu = sell - resale_cost(sell, names.get(iid)) - buy
             est = ppu * qty
             roi = (ppu / buy * 100.0) if buy > 0 else 0.0
             rows.append((iid, names.get(iid) or f"Item {iid}", buy, sell, ppu, qty, est, roi, 0, 0, "import", ts, "closed",
@@ -10531,9 +10594,9 @@ class UltimateFlipper:
             self.logger.exception("_import_lp_favorites_from_config_silent: %s", exc)
         return ""
 
-    def _manual_flip_metrics(self, buy: int, sell: int, qty: int) -> Tuple[int, int, float, int]:
+    def _manual_flip_metrics(self, buy: int, sell: int, qty: int, name: str = "") -> Tuple[int, int, float, int]:
         ppu = sell - buy if sell and buy else 0
-        tax = ge_tax(sell) if sell else 0
+        tax = resale_cost(sell, name) if sell else 0
         ppu_net = ppu - tax if sell else ppu
         est = ppu_net * qty
         roi = (est / (buy * qty) * 100) if buy and qty else 0.0
@@ -10598,7 +10661,7 @@ class UltimateFlipper:
                 messagebox.showerror("Missing", "Item name is required.", parent=dlg)
                 return
 
-            ppu_net, est, roi, ts = self._manual_flip_metrics(buy, sell, qty)
+            ppu_net, est, roi, ts = self._manual_flip_metrics(buy, sell, qty, name)
 
             if not getattr(self, "conn", None):
                 messagebox.showerror("DB Error", "Database not available.", parent=dlg)
@@ -10964,7 +11027,7 @@ class UltimateFlipper:
             return None
 
         predicted_sell = max(hourly_high, buy_now)
-        profit_unit = predicted_sell - buy_now - ge_tax(predicted_sell)
+        profit_unit = predicted_sell - buy_now - resale_cost(predicted_sell, name)
         if profit_unit <= 0:
             return None
 
@@ -11335,7 +11398,7 @@ class UltimateFlipper:
 
         dip_score = hourly_low / (latest_low * alpha)
         predicted_sell = max(hourly_high, hourly_low, latest_high)
-        low_tax = ge_tax(predicted_sell)
+        low_tax = resale_cost(predicted_sell, name)
         profit_per_unit = predicted_sell - latest_low - low_tax
         if profit_per_unit <= 0:
             return None
@@ -11757,7 +11820,7 @@ class UltimateFlipper:
         col_w = {
             "Slot": 42, "Item": 145, "Type": 48, "Status": 72,
             "Your Price": 82, "Market Hi": 82, "Market Lo": 82,
-            "Action": 82, "Suggested": 95, "GP Impact": 90, "Fill %": 56,
+            "Action": 140, "Suggested": 95, "GP Impact": 90, "Fill %": 56,
         }
         for col in cols:
             self.slot_tree.heading(col, text=col)
@@ -11775,6 +11838,10 @@ class UltimateFlipper:
         self.slot_tree.tag_configure("OK",        foreground="#cdd6f4")
         self.slot_tree.tag_configure("NO_DATA",   foreground="#585b70")
         self.slot_tree.tag_configure("NO_PRICE",  foreground="#585b70")
+        self.slot_tree.tag_configure("HOLD_LOSS", foreground="#f38ba8")
+        self.slot_tree.tag_configure("LOWER_BID", foreground="#fab387")
+        self.slot_tree.tag_configure("RAISE_ASK", foreground="#fab387")
+        self.slot_tree.tag_configure("COLLECT_CANCELLED", foreground="#fab387")
 
         # ── Bottom pane: Price Predictions ────────────────────────────────
         pred_lf = ttk.LabelFrame(slot_pw, text="Price Predictions")
@@ -11907,7 +11974,7 @@ class UltimateFlipper:
         self.pred_tree.tag_configure("pred_neutral",     foreground="#cdd6f4")
 
         # ── Shared state ──────────────────────────────────────────────────
-        self.slot_detail_lbl = ttk.Label(slot_lf, text="", wraplength=500, anchor="w")
+        self.slot_detail_lbl = ttk.Label(slot_lf, text="", wraplength=1000, anchor="w")
         self.slot_detail_lbl.grid(row=2, column=0, sticky="ew", padx=6, pady=(2, 4))
         self.slot_tree.bind("<<TreeviewSelect>>", self._slot_on_select)
 
@@ -12091,8 +12158,8 @@ class UltimateFlipper:
             # Unique key per offer so we don't double-insert across refreshes
             key = (act.item_name, act.is_buy, act.offer_price or 0, act.qty_total)
 
-            # SELL_NOW = buy order fully filled → record as open flip (need to sell)
-            if act.action == "SELL_NOW" and act.is_buy:
+            # SELL_NOW or HOLD_LOSS = buy order fully filled → record as open flip (need to sell)
+            if act.action in ("SELL_NOW", "HOLD_LOSS") and act.is_buy:
                 if key not in self._synced_slot_keys:
                     self._synced_slot_keys.add(key)
                     existing = cur.execute(
@@ -12147,7 +12214,7 @@ class UltimateFlipper:
                         rid, buy_p, qty = row
                         buy_p = buy_p or 0
                         qty   = qty or act.qty_total or 1
-                        tax   = ge_tax(sell_p) if sell_p else 0
+                        tax   = resale_cost(sell_p, act.item_name) if sell_p else 0
                         ppu   = sell_p - buy_p - tax
                         est   = ppu * qty
                         roi   = (est / (buy_p * qty) * 100) if buy_p and qty else 0.0
@@ -12276,6 +12343,10 @@ class UltimateFlipper:
             ua = "RYUREXUltimateFlipper - SlotAdvisor"
             latest_raw = get_json("latest", ua).get("data", {})
             live_prices = self._slot_live_prices_from_latest(latest_raw)
+            names = getattr(self, "item_name_map", None) or {}
+            for offer in offers:  # the tax depends on the name, which the plugin does not always send
+                if offer["item_name"] in ("", f"item#{offer['item_id']}"):
+                    offer["item_name"] = names.get(offer["item_id"]) or offer["item_name"]
 
             actions = _fu_analyze_offers(offers, live_prices)
             self.root.after(0, lambda a=actions, f=free: self._slot_populate(a, f))
@@ -12320,6 +12391,9 @@ class UltimateFlipper:
             info += f"  |  Suggested: {vals[8]}"
         if vals[9] and vals[9] != "—":
             info += f"  |  GP Impact: {vals[9]}"
+        for act in self._slot_actions:
+            if act.slot + 1 == int(vals[0]):
+                info += "\n" + act.detail
         return info
 
     def _slot_prediction_items(self) -> List[Tuple[int, str, str]]:
@@ -12922,7 +12996,7 @@ class UltimateFlipper:
         high = row["high"] or 0
         low = row["low"] or 0
         if high > 0 and low > 0:
-            net_profit = high - low - ge_tax(high)
+            net_profit = high - low - resale_cost(high, row.get("name"))
             roi_pct = (net_profit / low * 100) if low > 0 else 0.0
         else:
             net_profit = 0
@@ -14000,8 +14074,10 @@ class UltimateFlipper:
         if profit_per_alch <= 0:
             return None
         roi = (profit_per_alch / cost_per_alch * 100) if cost_per_alch > 0 else 0.0
-        profit_per_hour = (profit_per_alch * ALCH_PER_HOUR) / 1000
         min_vol_a = safe_int(hrly.get("lowPriceVolume") or 0)
+        # casts in an hour: held back by the casting speed, by what was traded and by a quarter of the buy limit
+        runs = min([ALCH_PER_HOUR, min_vol_a] + ([limit / 4] if limit > 0 else []))
+        profit_per_hour = (profit_per_alch * runs) / 1000
         slot_vol = min(limit, min_vol_a) if limit > 0 else min_vol_a
         pot_profit = (profit_per_alch * slot_vol) / 1000 if slot_vol > 0 else 0.0
         return {
@@ -14012,6 +14088,8 @@ class UltimateFlipper:
             "nat_high": nat_high,
             "profit_per_alch": profit_per_alch,
             "profit_per_hour": profit_per_hour,
+            "traded": min_vol_a,
+            "runs": runs,
             "pot_profit": pot_profit,
             "roi": roi,
             "limit": limit,
@@ -14123,7 +14201,8 @@ class UltimateFlipper:
             agg1h = self._conversion_int_lookup(agg1h_raw)
             blocked = {b["id"] for b in self.blocklist}
 
-            results = _compute_conversions_fn(latest, agg1h, self.item_name_map, blocked)
+            limits = {i["id"]: i.get("limit") or 0 for i in self.mapping}
+            results = _compute_conversions_fn(latest, agg1h, self.item_name_map, blocked, limits)
             for row in results:
                 row["trend"] = self._trend_from_raw(safe_int(row.get("output_id"), 0), lat_raw, agg1h_raw)
             filtered = [
@@ -14254,7 +14333,7 @@ class UltimateFlipper:
                 except Exception:
                     continue
 
-            results.sort(key=lambda x: x["pot_profit"], reverse=True)
+            results.sort(key=lambda x: (x["profit_per_hour"], x["profit_per_alch"]), reverse=True)
             if not self._conv_after_safe(
                 lambda r=results, n=nat_high, sid=scan_id: self._conv_alch_populate(r, n, sid),
                 "conv-alch-populate",
@@ -14323,7 +14402,7 @@ class UltimateFlipper:
                 r for r in herb_results
                 if self._conv_pass_filters(
                     "herb",
-                    safe_float(r.get("profit_per_dose", 0.0), 0.0),
+                    safe_float(r.get("profit", 0.0), 0.0),
                     safe_float(r.get("roi_pct", 0.0), 0.0),
                     safe_float(r.get("profit_per_hr_k", 0.0), 0.0),
                 )
@@ -14431,6 +14510,8 @@ class UltimateFlipper:
                     "low": safe_int(data.get("low") or data.get("avgLowPrice") or 0),
                     "avgHighPrice": safe_int(data.get("avgHighPrice") or 0),
                     "avgLowPrice": safe_int(data.get("avgLowPrice") or 0),
+                    "highPriceVolume": safe_int(data.get("highPriceVolume") or 0),
+                    "lowPriceVolume": safe_int(data.get("lowPriceVolume") or 0),
                 }
             except Exception:
                 continue

@@ -24,6 +24,10 @@ New here? Read [Start](1-start.md) first. The same guides, with interactive pict
 | [11. Docker](11-docker.md) | Docker from the app, and from the source code |
 | [13. Troubleshooting](13-troubleshooting.md) | Messages you may see, and what to do |
 
+## The Java app
+
+A separate desktop app that needs no Python, engine or Docker: [its readme](../gui/java/README.md).
+
 ## For developers
 
 | Guide | What it covers |
