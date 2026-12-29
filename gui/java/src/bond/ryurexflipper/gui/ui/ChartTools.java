@@ -95,14 +95,15 @@ final class ChartTools {
 
     /** Line pictures in the colour of the text, 16 by 16. */
     private record Shape(String name) implements Icon {
-        @Override public int getIconWidth() { return 16; }
-        @Override public int getIconHeight() { return 16; }
+        @Override public int getIconWidth() { return Scaling.px(16); }
+        @Override public int getIconHeight() { return Scaling.px(16); }
 
         @Override public void paintIcon(Component c, Graphics graphics, int x, int y) {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
             g.translate(x, y);
+            g.scale(Scaling.factor(), Scaling.factor());
             g.setColor(c.isEnabled() ? Theme.ink() : Theme.mix(Theme.surface(), Theme.ink(), 0.35));
             g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             switch (name) {

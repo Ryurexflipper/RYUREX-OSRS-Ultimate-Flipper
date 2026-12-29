@@ -17,7 +17,7 @@ final class WrapLayout extends FlowLayout {
     }
 
     @Override public Dimension minimumLayoutSize(Container target) {
-        return new Dimension(50, size(target).height);
+        return new Dimension(Scaling.px(50), size(target).height);
     }
 
     private Dimension size(Container target) {

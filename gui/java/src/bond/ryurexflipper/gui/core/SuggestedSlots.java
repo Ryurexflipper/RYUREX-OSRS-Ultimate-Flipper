@@ -19,14 +19,12 @@ import java.util.Set;
 /**
  * One item for each Grand Exchange slot. The candidates are the flips of the Flipping tab's scan with the same filters;
  * they must also look the same as over the last 24 hours, so a one-off price does not get a slot. A slot is scarce, so
- * the order is by profit per hour. The bar is never lowered to fill all slots.
+ * the order is by profit per hour. The bar is never lowered to fill all slots. An item that got a slot keeps it, also when
+ * another becomes better, until it no longer passes, no longer fits or is skipped.
  */
 public final class SuggestedSlots {
     public static final int MEMBER_SLOTS = 8, FREE_SLOTS = 3;
     private static final String GRADES = "SABCD";
-    /** What is already on screen stays there unless something else is clearly better. */
-    private static final double STAY = 1.25;
-
     /** dailyTrades: on the slower side. spread and rise: at most this many times the 24-hour average. */
     public enum Risk {
         CAREFUL("Careful", "A", 500, 30, 1.5, 1.03, 1.0, 25),
@@ -107,14 +105,17 @@ public final class SuggestedSlots {
             Candidate best = null;
             Pick chosen = null;
             double top = 0;
+            boolean stays = false;
             for (Candidate c : left) {
                 Pick p = fill(c, budget, options, filters);
                 if (p == null) {
                     continue;
                 }
-                double score = (double) c.safeProfit * p.quantity / p.take.hours() * (onScreen.contains(c.flip.id()) ? STAY : 1);
-                if (score > top) {
+                double score = (double) c.safeProfit * p.quantity / p.take.hours();
+                boolean here = onScreen.contains(c.flip.id());
+                if (here == stays ? score > top : here && score > 0) {
                     top = score;
+                    stays = here;
                     best = c;
                     chosen = p;
                 }

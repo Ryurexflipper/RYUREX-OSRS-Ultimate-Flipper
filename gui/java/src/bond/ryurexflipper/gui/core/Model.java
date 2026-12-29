@@ -77,5 +77,16 @@ public final class Model {
     public record Settings(World world, String theme, boolean allColumns, boolean autoRefresh, int refreshSeconds,
                            String activePreset, Filters filters, Map<String, Filters> customPresets,
                            List<Integer> favorites, List<Item> blocked, List<Alert> alerts,
-                           int windowWidth, int windowHeight, int dividerLocation) {}
+                           int windowWidth, int windowHeight, int dividerLocation, int uiScale) {
+        /** With the size of text and controls on automatic. */
+        public Settings(World world, String theme, boolean allColumns, boolean autoRefresh, int refreshSeconds,
+                        String activePreset, Filters filters, Map<String, Filters> customPresets, List<Integer> favorites,
+                        List<Item> blocked, List<Alert> alerts, int windowWidth, int windowHeight, int dividerLocation) {
+            this(world, theme, allColumns, autoRefresh, refreshSeconds, activePreset, filters, customPresets, favorites,
+                    blocked, alerts, windowWidth, windowHeight, dividerLocation, 0);
+        }
+    }
+
+    /** The fixed choices for the size of text and controls, in percent. 0 in the settings: follows the window. */
+    public static final List<Integer> UI_SCALES = List.of(85, 90, 100, 110, 125, 150);
 }

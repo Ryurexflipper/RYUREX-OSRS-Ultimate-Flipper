@@ -28,8 +28,8 @@ record Grade(String letter) implements Icon {
         }));
     }
 
-    @Override public int getIconWidth() { return WIDTH; }
-    @Override public int getIconHeight() { return HEIGHT; }
+    @Override public int getIconWidth() { return Scaling.px(WIDTH); }
+    @Override public int getIconHeight() { return Scaling.px(HEIGHT); }
 
     @Override public void paintIcon(Component c, Graphics graphics, int x, int y) {
         Graphics2D g = (Graphics2D) graphics.create();
@@ -37,15 +37,16 @@ record Grade(String letter) implements Icon {
         g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         Color color = color(letter);
-        var box = new RoundRectangle2D.Double(x + 0.5, y + 0.5, WIDTH - 1, HEIGHT - 1, 7, 7);
+        int width = getIconWidth(), height = getIconHeight();
+        var box = new RoundRectangle2D.Double(x + 0.5, y + 0.5, width - 1, height - 1, Scaling.px(7), Scaling.px(7));
         g.setColor(Theme.mix(Theme.surface(), color, 0.14));  // its own ground, so a selected row does not swallow it
         g.fill(box);
         g.setColor(color);
         g.setStroke(new BasicStroke(1f));
         g.draw(box);
-        g.setFont(c.getFont().deriveFont(Font.BOLD, 12f));
+        g.setFont(c.getFont().deriveFont(Font.BOLD, Scaling.px(12f)));
         FontMetrics fm = g.getFontMetrics();
-        g.drawString(letter, x + (WIDTH - fm.stringWidth(letter)) / 2f, y + (HEIGHT - fm.getHeight()) / 2f + fm.getAscent());
+        g.drawString(letter, x + (width - fm.stringWidth(letter)) / 2f, y + (height - fm.getHeight()) / 2f + fm.getAscent());
         g.dispose();
     }
 }

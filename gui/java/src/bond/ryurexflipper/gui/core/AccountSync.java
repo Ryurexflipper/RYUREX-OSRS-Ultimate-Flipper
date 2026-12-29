@@ -808,7 +808,8 @@ public final class AccountSync {
             }
             return new Settings(s.world(), s.theme(), s.allColumns(), s.autoRefresh(), s.refreshSeconds(),
                     s.activePreset(), s.filters(), s.customPresets(), List.copyOf(favorites),
-                    List.copyOf(blocked.values()), alerts, s.windowWidth(), s.windowHeight(), s.dividerLocation());
+                    List.copyOf(blocked.values()), alerts, s.windowWidth(), s.windowHeight(), s.dividerLocation(),
+                    s.uiScale());
         });
         return true;
     }

@@ -15,8 +15,8 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
 public final class Main {
-    static final String TITLE = "RYUREX Ultimate Flipper (Java)";
-    static final String VERSION = "0.3.0";
+    static final String TITLE = "Ryurexflipper";
+    static final String VERSION = "0.5.9";
 
     /** Held until the program ends; the system releases it even after a crash. */
     private static FileLock lock;
@@ -26,7 +26,9 @@ public final class Main {
 
     public static void main(String[] args) {
         Locale.setDefault(Locale.US);  // one way of writing numbers everywhere: 1,234.5
-        Path shots = args.length == 2 && args[0].equals("--shot") ? Path.of(args[1]) : null;
+        boolean dialogs = args.length == 2 && args[0].equals("--shot-dialogs");
+        boolean themes = args.length == 2 && args[0].equals("--shot-themes");
+        Path shots = dialogs || themes || args.length == 2 && args[0].equals("--shot") ? Path.of(args[1]) : null;
         Log.init(AppFiles.logs());
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
             Log.error("Uncaught error in " + thread.getName(), error);
@@ -40,11 +42,12 @@ public final class Main {
             JOptionPane.showMessageDialog(null, TITLE + " is already running.", TITLE, JOptionPane.INFORMATION_MESSAGE);
             System.exit(0);
         }
-        SwingUtilities.invokeLater(() -> start(shots));
+        SwingUtilities.invokeLater(() -> start(shots, dialogs, themes));
     }
 
-    private static void start(Path shots) {
+    private static void start(Path shots, boolean dialogs, boolean themes) {
         try {
+            ClosingFlash.prevent();
             boolean firstStart = !Files.exists(AppFiles.config().resolve("settings.json"));
             Store store = new Store(AppFiles.config());
             Theme.apply(store.get().theme(), SiteTheme.saved(AppFiles.config()));
@@ -56,7 +59,7 @@ public final class Main {
             app = built;
             built.loadAccount();
             if (shots != null) {  // test pictures leave the history archive alone
-                new Shot(built, window, shots).start();
+                (dialogs ? new DialogShots(built, window, shots) : new Shot(built, window, shots, themes)).start();
                 return;
             }
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {

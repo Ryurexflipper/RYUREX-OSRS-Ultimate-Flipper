@@ -22,6 +22,8 @@ MAX_ALERTS = 20
 # not allow plugin features that depend on payment.
 ALLOWED_FIELDS: Tuple[str, ...] = PRICE_FIELDS + MARGIN_FIELDS + VOLUME_FIELDS + OTHER_FIELDS
 # Fields a user can ask for in the legacy payload (min_margin_gp / min_profit_gp) map onto these conditions.
+# The desktop apps' names for the same prices.
+_DESKTOP_FIELDS = {"buy_price": "buy", "sell_price": "sell"}
 _LEGACY_FIELDS = {"min_margin_gp": "margin", "min_profit_gp": "profit"}
 
 
@@ -46,7 +48,7 @@ def alert_fields(alert: Dict[str, Any]) -> set:
         if isinstance(cond, dict):
             field = str(cond.get("field") or "").strip().lower()
             if field:
-                fields.add(field)
+                fields.add(_DESKTOP_FIELDS.get(field, field))
     if not (alert.get("conditions") or []):
         for key, field in _LEGACY_FIELDS.items():
             try:

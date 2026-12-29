@@ -4,7 +4,6 @@ import bond.ryurexflipper.gui.core.Model.Alert;
 import bond.ryurexflipper.gui.core.Model.Item;
 import bond.ryurexflipper.gui.core.PriceFeed;
 import com.formdev.flatlaf.FlatClientProperties;
-import java.awt.GridLayout;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -30,36 +29,40 @@ final class AlertDialog {
     }
 
     private static void show(App app, Prices prices, Item item, Alert old) {
-        JLabel now = new JLabel(" ");
+        JLabel now = new JLabel(" "), traded = new JLabel(" ");
         PriceFeed.Market market = prices.market();
         List<Item> items = market == null ? List.of() : market.items();
-        SuggestField search = new SuggestField(() -> items, chosen -> now.setText(current(market, chosen)));
+        SuggestField search = new SuggestField(() -> items, chosen -> {
+            now.setText(current(market, chosen));
+            traded.setText(traded(market, chosen));
+        });
         JTextField buy = new JTextField(old == null || old.buyBelow() == null ? "" : Fmt.gp(old.buyBelow()));
         JTextField sell = new JTextField(old == null || old.sellAbove() == null ? "" : Fmt.gp(old.sellAbove()));
         JTextField spike = new JTextField(old == null || old.spike() == null ? "" : Fmt.times(old.spike()));
         spike.setToolTipText("Leave empty for no volume alert. " + Fmt.times(Alert.USUAL_SPIKE) + " is a good start");
         JCheckBox once = new JCheckBox("Only once", old != null && old.once());
-        JPanel panel = new JPanel(new GridLayout(0, 1, 0, 4));
-        panel.add(new JLabel("Item"));
+        String range = "Volume: a number from " + Fmt.times(Alert.LEAST_SPIKE) + " to " + Fmt.times(Alert.MOST_SPIKE) + ".";
+        Form panel = new Form(range, "Now: buy 2,147,483,647, sell 2,147,483,647", "Latest full hour: 10,000,000 traded, usually 10,000,000");
         if (item == null) {
-            panel.add(search);
+            panel.field("Item", search);
         } else {
             JLabel name = new JLabel(item.name());
             name.putClientProperty(FlatClientProperties.STYLE, "font: bold +2");
-            panel.add(name);
+            panel.line(name);
             now.setText(current(market, item));
+            traded.setText(traded(market, item));
         }
-        panel.add(now);
-        panel.add(new JLabel("Buy at or below (gp, or 500k / 1.5m)"));
-        panel.add(buy);
-        panel.add(new JLabel("Sell at or above"));
-        panel.add(sell);
-        panel.add(new JLabel("Volume in the latest full hour, times the usual (for example 5)"));
-        panel.add(spike);
-        panel.add(once);
+        panel.line(now);
+        panel.line(traded);
+        panel.field("Buy at or below (gp, or 500k / 1.5m)", buy);
+        panel.field("Sell at or above", sell);
+        panel.field("Volume in the latest full hour, times the usual (for example 5)", spike);
+        panel.line(once);
         JLabel problem = new JLabel(" ");
-        panel.add(problem);
+        problem.setForeground(Theme.bad());
+        panel.line(problem);
 
+        Scaling.apply(panel);
         while (JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(app.messages), panel,
                 old == null ? "Add alert" : "Edit alert", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             Item target = item != null ? item : search.exact();
@@ -79,7 +82,7 @@ final class AlertDialog {
             try {
                 times = spike(spike.getText());
             } catch (NumberFormatException e) {
-                problem.setText("Volume: a number from " + Fmt.times(Alert.LEAST_SPIKE) + " to " + Fmt.times(Alert.MOST_SPIKE) + ".");
+                problem.setText(range);
                 continue;
             }
             if (below == null && above == null && times == null) {
@@ -117,7 +120,11 @@ final class AlertDialog {
     }
 
     private static String current(PriceFeed.Market market, Item item) {
-        return market == null ? " " : "Now: buy " + Fmt.price(market.low(item.id())) + ", sell " + Fmt.price(market.high(item.id()))
-                + ". Latest full hour: " + Fmt.gp(market.hourVolume(item.id())) + " traded, usually " + Fmt.gp(Math.round(market.usualHourVolume(item.id())));
+        return market == null ? " " : "Now: buy " + Fmt.price(market.low(item.id())) + ", sell " + Fmt.price(market.high(item.id()));
+    }
+
+    private static String traded(PriceFeed.Market market, Item item) {
+        return market == null ? " " : "Latest full hour: " + Fmt.gp(market.hourVolume(item.id())) + " traded, usually "
+                + Fmt.gp(Math.round(market.usualHourVolume(item.id())));
     }
 }

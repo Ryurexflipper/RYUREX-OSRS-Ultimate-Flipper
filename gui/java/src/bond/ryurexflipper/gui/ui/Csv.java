@@ -1,6 +1,5 @@
 package bond.ryurexflipper.gui.ui;
 
-import bond.ryurexflipper.gui.core.Model.Flip;
 import java.awt.Component;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +16,7 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 final class Csv {
     private Csv() {}
 
-    static void export(App app, Component parent, DataTable<Flip> table) {
+    static <T> void export(App app, Component parent, DataTable<T> table) {
         JFileChooser chooser = new JFileChooser();
         chooser.setSelectedFile(new File("flips.csv"));
         chooser.setFileFilter(new FileNameExtensionFilter("CSV files", "csv"));
@@ -30,10 +29,10 @@ final class Csv {
                 "Export CSV", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
             return;
         }
-        List<DataTable.Column<Flip>> columns = table.visibleColumns();
+        List<DataTable.Column<T>> columns = table.visibleColumns();
         List<String> lines = new ArrayList<>();
         lines.add(columns.stream().map(c -> cell(c.title())).collect(Collectors.joining(",")));
-        for (Flip f : table.viewRows()) {
+        for (T f : table.viewRows()) {
             lines.add(columns.stream().map(c -> cell(value(c, f))).collect(Collectors.joining(",")));
         }
         app.background(() -> Files.writeString(file.toPath(), "\uFEFF" + String.join("\r\n", lines) + "\r\n", StandardCharsets.UTF_8),
@@ -42,7 +41,7 @@ final class Csv {
     }
 
     /** Numbers go out bare so a spreadsheet can add them up. Text is made safe, so it cannot run as a formula. */
-    private static String value(DataTable.Column<Flip> column, Flip f) {
+    private static <T> String value(DataTable.Column<T> column, T f) {
         if (column.kind() == DataTable.Kind.NUMBER) {
             return column.value().apply(f) instanceof Number n ? n.toString() : column.text().apply(f);
         }

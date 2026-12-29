@@ -1,6 +1,7 @@
 package bond.ryurexflipper.gui.core;
 
 import bond.ryurexflipper.gui.core.Indicators.Kind;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
@@ -10,9 +11,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -20,7 +24,7 @@ import java.util.concurrent.Executors;
 
 /**
  * How the charts look: the chosen colours, the part of the height the volume takes, the chart time chosen last and
- * the indicators that are on, in chart-style.json. No colour means the colour of the theme. Anything missing or damaged is a default. All charts share one. Until open is called
+ * the indicators that are on, in chart-style.json. Most colours follow the account (ChartColourSync). No colour means the colour of the theme. Anything missing or damaged is a default. All charts share one. Until open is called
  * it only lives in memory. Writing happens on a thread of its own.
  */
 public final class ChartStyle {
@@ -33,7 +37,18 @@ public final class ChartStyle {
     private static final long MAX_BYTES = 64 * 1024;
     private static final ChartStyle SHARED = new ChartStyle();
 
+    /** The colours that follow the account, with their names there. The other parts stay on this computer. */
+    private static final Map<Part, String> ACCOUNT_KEYS = accountKeys();
+    /** The defaults before buy became green and sell red: a saved one was not picked. */
+    private static final Map<Part, Integer> OLD_DEFAULTS = Map.of(Part.BUY, 0x62b0ff, Part.SELL, 0xf7c948,
+            Part.LIVE, 0x9ad67a);
+
     private final Map<Part, Integer> colours = new EnumMap<>(Part.class);
+    /** Changed here and not yet accepted by the server, resets too. All belong to the account in owner. */
+    private final Set<Part> pending = EnumSet.noneOf(Part.class);
+    private String owner = "";  // server and account id; "" before the first login
+    private boolean synced;  // false: colours that are not pending may be picks that no account has seen
+    private int edits;  // counts changes made here that the account does not have
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private final Object writing = new Object();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
@@ -41,10 +56,11 @@ public final class ChartStyle {
         t.setDaemon(true);
         return t;
     });
-    private final Set<Kind> on = EnumSet.of(Kind.AVERAGE, Kind.LIVE);
+    private final Set<Kind> on = EnumSet.of(Kind.AVERAGE, Kind.LIVE, Kind.VOLUME);
     private final Map<Kind, Integer> periods = new EnumMap<>(Kind.class);
     private ChartTime time = ChartTime.H1;
     private double share = USUAL_SHARE;
+    private boolean wholeSpikes;
     private int version;
     private Path file;  // null: nothing is read or saved
     private boolean dirty;
@@ -70,10 +86,11 @@ public final class ChartStyle {
             colours.clear();
             for (Part part : Part.values()) {
                 Integer rgb = rgb(Json.text(saved, name(part), ""));
-                if (rgb != null) {
+                if (rgb != null && !(Json.get(saved, "sync") == null && rgb.equals(OLD_DEFAULTS.get(part)))) {
                     colours.put(part, rgb);
                 }
             }
+            readSync(Json.object(Json.get(saved, "sync")));
             String chosen = Json.text(saved, "time", "");
             time = ChartTime.H1;
             for (ChartTime one : ChartTime.values()) {
@@ -83,6 +100,7 @@ public final class ChartStyle {
             }
             share = clamp(Json.toDouble(Json.get(saved, "volumeShare"), USUAL_SHARE));
             usualIndicators();
+            wholeSpikes = Json.bool(saved, "wholeSpikes", false);
             JsonObject shown = Json.object(Json.get(saved, "indicators")), lengths = Json.object(Json.get(saved, "periods"));
             for (Kind kind : Kind.values()) {
                 JsonElement ticked = Json.get(shown, name(kind));
@@ -121,6 +139,7 @@ public final class ChartStyle {
         on.clear();
         on.add(Kind.AVERAGE);
         on.add(Kind.LIVE);
+        on.add(Kind.VOLUME);
         periods.clear();
     }
 
@@ -158,7 +177,7 @@ public final class ChartStyle {
         save();
     }
 
-    /** Only the average and the live price line, with the usual periods. */
+    /** Only the average, the live price line and the volume, with the usual periods. */
     public void resetIndicators() {
         synchronized (this) {
             usualIndicators();
@@ -179,10 +198,9 @@ public final class ChartStyle {
 
     public void colour(Part part, Integer rgb) {
         synchronized (this) {
-            if (rgb == null) {
-                colours.remove(part);
-            } else {
-                colours.put(part, rgb & 0xffffff);
+            Integer before = rgb == null ? colours.remove(part) : colours.put(part, rgb & 0xffffff);
+            if (!Objects.equals(before, colours.get(part))) {
+                changedHere(part);
             }
         }
         changed();
@@ -192,11 +210,130 @@ public final class ChartStyle {
     /** Back to the theme's colours. The size of the volume stays. */
     public void resetColours() {
         synchronized (this) {
+            colours.keySet().forEach(this::changedHere);
             colours.clear();
         }
         changed();
         save();
     }
+
+    // ---- the colours that follow the account ----
+
+    private static Map<Part, String> accountKeys() {
+        Map<Part, String> keys = new EnumMap<>(Part.class);
+        keys.put(Part.BUY, "buy");
+        keys.put(Part.SELL, "sell");
+        keys.put(Part.LIVE, "live");
+        keys.put(Part.SMA, "sma");
+        keys.put(Part.EMA, "ema");
+        keys.put(Part.BOLLINGER, "bollinger");
+        keys.put(Part.VWAP, "vwap");
+        keys.put(Part.RSI, "rsi");
+        keys.put(Part.SPREAD, "spread");
+        keys.put(Part.NET_UP, "netUp");
+        keys.put(Part.NET_DOWN, "netDown");
+        keys.put(Part.SUPPORT, "support");
+        keys.put(Part.RESISTANCE, "resistance");
+        keys.put(Part.DONCHIAN_HIGH, "donchianUpper");
+        keys.put(Part.DONCHIAN_LOW, "donchianLower");
+        keys.put(Part.SUPERTREND_UP, "supertrendUp");
+        keys.put(Part.SUPERTREND_DOWN, "supertrendDown");
+        return keys;
+    }
+
+    private void changedHere(Part part) {
+        if (ACCOUNT_KEYS.containsKey(part)) {
+            pending.add(part);
+            edits++;
+        }
+    }
+
+    private void readSync(JsonObject saved) {
+        owner = Json.text(saved, "owner", "");
+        synced = Json.bool(saved, "synced", false);
+        pending.clear();
+        JsonElement keys = Json.get(saved, "pending");
+        if (keys != null && keys.isJsonArray()) {
+            for (JsonElement key : keys.getAsJsonArray()) {
+                ACCOUNT_KEYS.forEach((part, name) -> {
+                    if (key.isJsonPrimitive() && name.equals(key.getAsString())) {
+                        pending.add(part);
+                    }
+                });
+            }
+        }
+    }
+
+    /** The account that is logged in. Changes waiting for another account are dropped, never sent to this one. */
+    void bind(String account) {
+        synchronized (this) {
+            if (account.isEmpty() || account.equals(owner)) {
+                return;
+            }
+            if (owner.isEmpty()) {
+                pending.removeIf(part -> !colours.containsKey(part));  // a reset before any login stays here
+            } else {
+                pending.clear();
+                synced = true;  // what is here is of the other account
+            }
+            owner = account;
+        }
+        save();
+    }
+
+    /** The colours the server has for this account: a pending one stays, every other one takes the server's. */
+    void merge(String account, Map<String, Integer> server) {
+        boolean different = false;
+        synchronized (this) {
+            if (!account.equals(owner)) {
+                return;
+            }
+            for (Map.Entry<Part, String> key : ACCOUNT_KEYS.entrySet()) {
+                Part part = key.getKey();
+                Integer there = server.get(key.getValue()), here = colours.get(part);
+                if (pending.contains(part) || Objects.equals(here, there)) {
+                    continue;
+                }
+                if (!synced && there == null) {
+                    changedHere(part);  // picked before colours followed the account
+                } else if (there == null) {
+                    colours.remove(part);
+                    different = true;
+                } else {
+                    colours.put(part, there);
+                    different = true;
+                }
+            }
+            synced = true;
+        }
+        if (different) {
+            changed();
+        }
+        save();
+    }
+
+    /** What to send for this account, by account name; a null value is a reset. */
+    synchronized Map<String, Integer> pending(String account) {
+        Map<String, Integer> send = new LinkedHashMap<>();
+        if (account.equals(owner)) {
+            pending.forEach(part -> send.put(ACCOUNT_KEYS.get(part), colours.get(part)));
+        }
+        return send;
+    }
+
+    /** The server has these now. One that changed again meanwhile stays pending. */
+    void accepted(String account, Map<String, Integer> sent) {
+        synchronized (this) {
+            if (!account.equals(owner)) {
+                return;
+            }
+            pending.removeIf(part -> sent.containsKey(ACCOUNT_KEYS.get(part))
+                    && Objects.equals(sent.get(ACCOUNT_KEYS.get(part)), colours.get(part)));
+        }
+        save();
+    }
+
+    synchronized int edits() { return edits; }
 
     public synchronized double volumeShare() { return share; }
 
@@ -209,6 +346,17 @@ public final class ChartStyle {
         if (keep) {
             save();
         }
+    }
+
+    /** Whether the price scale reaches rare extreme prices too, which makes the rest of the line flatter. */
+    public synchronized boolean wholeSpikes() { return wholeSpikes; }
+
+    public void wholeSpikes(boolean whole) {
+        synchronized (this) {
+            wholeSpikes = whole;
+        }
+        changed();
+        save();
     }
 
     public void onChange(Runnable listener) { listeners.add(listener); }
@@ -242,8 +390,16 @@ public final class ChartStyle {
                 dirty = false;
                 to = file;
                 colours.forEach((part, rgb) -> root.addProperty(name(part), hex(rgb)));
+                JsonObject account = new JsonObject();
+                account.addProperty("owner", owner);
+                account.addProperty("synced", synced);
+                JsonArray waiting = new JsonArray();
+                pending.forEach(part -> waiting.add(ACCOUNT_KEYS.get(part)));
+                account.add("pending", waiting);
+                root.add("sync", account);
                 root.addProperty("volumeShare", share);
                 root.addProperty("time", name(time));
+                root.addProperty("wholeSpikes", wholeSpikes);
                 JsonObject shown = new JsonObject(), lengths = new JsonObject();
                 for (Kind kind : Kind.values()) {
                     shown.addProperty(name(kind), on.contains(kind));

@@ -80,12 +80,12 @@ final class ChartPane extends JPanel {
             @Override public Dimension minimumLayoutSize(Container c) { return preferredLayoutSize(c); }
             @Override public Dimension preferredLayoutSize(Container c) {
                 int right = view.getPreferredSize().height
-                        + (narrow(c.getWidth()) ? 2 + button.getPreferredSize().height : 0);
+                        + (narrow(c.getWidth()) ? Scaling.px(2) + button.getPreferredSize().height : 0);
                 return new Dimension(oneLine(), Math.max(ranges.getPreferredSize().height, right));
             }
 
             private int oneLine() {
-                return line() + 4 + button.getPreferredSize().width + 4 + view.getPreferredSize().width;
+                return line() + Scaling.px(4) + button.getPreferredSize().width + Scaling.px(4) + view.getPreferredSize().width;
             }
 
             private boolean narrow(int width) {
@@ -107,17 +107,18 @@ final class ChartPane extends JPanel {
                 int side = view.getPreferredSize().width;
                 if (narrow(width)) {
                     int column = Math.max(side, own.width), under = view.getPreferredSize().height;
-                    ranges.setBounds(0, 0, Math.max(0, width - column - 4), height);
+                    ranges.setBounds(0, 0, Math.max(0, width - column - Scaling.px(4)), height);
                     view.setBounds(width - side, 0, side, under);
-                    button.setBounds(width - own.width, under + 2, own.width, own.height);
+                    button.setBounds(width - own.width, under + Scaling.px(2), own.width, own.height);
                     return;
                 }
-                int room = Math.max(0, width - side - 4);
+                int gap = Scaling.px(4);
+                int room = Math.max(0, width - side - gap);
                 int x = Math.min(edge.applyAsInt(width), room) - own.width;
-                if (x < line() + 4) {
-                    x = Math.min(line() + 4, room - own.width);
+                if (x < line() + gap) {
+                    x = Math.min(line() + gap, room - own.width);
                 }
-                ranges.setBounds(0, 0, Math.max(0, x - 4), height);
+                ranges.setBounds(0, 0, Math.max(0, x - gap), height);
                 button.setBounds(x, 0, own.width, Math.min(own.height, height));
                 view.setBounds(width - side, 0, side, height);
             }
@@ -322,11 +323,5 @@ final class ChartPane extends JPanel {
             large.note(text);
         }
         revalidate();
-    }
-
-    /** At least this high, the chart itself. */
-    void chartHeight(int pixels) {
-        chart.setPreferredSize(new Dimension(chart.getPreferredSize().width, pixels));
-        chart.setMinimumSize(new Dimension(chart.getMinimumSize().width, pixels));
     }
 }

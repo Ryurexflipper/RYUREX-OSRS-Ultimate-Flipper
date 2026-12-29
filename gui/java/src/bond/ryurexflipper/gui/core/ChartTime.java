@@ -10,9 +10,9 @@ import java.util.Locale;
 
 /** The chart times: first the size of one point, then how long a period. */
 public enum ChartTime {
-    M1("1m", "One point per minute, the last 24 hours"),
-    M15("15m", "One point per 15 minutes, the last 7 days"),
-    M30("30m", "One point per 30 minutes, as far back as the server has (about 15 days)"),
+    M1("1m", "One point per minute, the last 24 hours. Volume is known per 5 minutes and spread evenly"),
+    M15("15m", "One point per 15 minutes, the last 7 days. Volume older than 30 hours is known per hour and spread evenly"),
+    M30("30m", "One point per 30 minutes, as far back as the server has (about 15 days). Volume older than 30 hours is known per hour and spread evenly"),
     H1("1h", "One point per hour, about 15 days (Hardcore: 7 days)", "1h", 0, 0),
     H4("4h", "One point per 4 hours, about 15 days (Hardcore: 7 days)", "1h", 4 * 3600, 0),
     WEEK("1 week", "The last 7 days, one point per hour", "1h", 0, 7),
@@ -20,7 +20,7 @@ public enum ChartTime {
     MONTHS_3("3 months", "The last 91 days, one point per 6 hours (Hardcore: at most 30 days)", "6h", 0, 91),
     MONTHS_6("6 months", "The last 182 days, one point per day (Hardcore: at most 30 days)", "24h", 0, 182),
     YEAR("1 year", "The last 365 days, one point per day (Hardcore: at most 30 days)", "24h", 0, 365),
-    ALL("All time", "Everything saved on this computer, with the server's and the wiki's prices");
+    ALL("All time", "Everything saved on this computer, with the server's and the wiki's prices. Volume is per day");
 
     private static final long DAY = 24 * 3600;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);

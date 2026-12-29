@@ -210,7 +210,7 @@ final class ScansTab extends JPanel {
         dips.parts.add(realOnly);
         controls.add(realOnly);
         usual.setToolTipText("Put the limits of this view back to the usual ones");
-        usual.setPreferredSize(new Dimension(usual.getPreferredSize().width + 6, 32));
+        usual.setPreferredSize(new Dimension(Scaling.unpx(usual.getPreferredSize().width) + 6, 32));
         usual.addActionListener(e -> usualValues());
         controls.add(usual);
 
@@ -242,7 +242,7 @@ final class ScansTab extends JPanel {
         label.setLabelFor(input);
         label.setToolTipText(tip);
         input.setToolTipText(tip);
-        Dimension size = new Dimension(input.getPreferredSize().width + 4, 32);
+        Dimension size = new Dimension(Scaling.unpx(input.getPreferredSize().width) + 4, 32);
         input.setPreferredSize(size);
         input.setMaximumSize(size);
         pair.add(label);

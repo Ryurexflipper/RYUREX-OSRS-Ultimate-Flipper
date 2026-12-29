@@ -23,7 +23,7 @@ final class Draft {
     final List<Integer> favorites;
     final List<Item> blocked;
     List<Alert> alerts;
-    int windowWidth, windowHeight, dividerLocation;
+    int windowWidth, windowHeight, dividerLocation, uiScale;
 
     private Draft(Settings s) {
         world = s.world();
@@ -40,12 +40,14 @@ final class Draft {
         windowWidth = s.windowWidth();
         windowHeight = s.windowHeight();
         dividerLocation = s.dividerLocation();
+        uiScale = s.uiScale();
     }
 
     static Settings change(Settings s, Consumer<Draft> edit) {
         Draft d = new Draft(s);
         edit.accept(d);
         return new Settings(d.world, d.theme, d.allColumns, d.autoRefresh, d.refreshSeconds, d.activePreset, d.filters,
-                d.customPresets, d.favorites, d.blocked, d.alerts, d.windowWidth, d.windowHeight, d.dividerLocation);
+                d.customPresets, d.favorites, d.blocked, d.alerts, d.windowWidth, d.windowHeight, d.dividerLocation,
+                d.uiScale);
     }
 }

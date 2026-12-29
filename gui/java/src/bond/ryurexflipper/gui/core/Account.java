@@ -1,7 +1,9 @@
 package bond.ryurexflipper.gui.core;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -19,7 +21,9 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -51,13 +55,15 @@ public final class Account {
         }
     }
 
+    /**
+     * The chart colours of an account as read once, at the time asked (System.nanoTime). Null colours: the server does
+     * not know them yet.
+     */
+    record ChartColours(String owner, long asked, Map<String, Integer> colours) {}
+
     /** What the server says about a key. Null means it could not be asked. */
     private record Profile(String loginName, JsonObject settings, String role, String roleColour, SiteTheme theme,
-                           String accountId) {
-        Profile with(String id) {
-            return new Profile(loginName, settings, role, roleColour, theme, id);
-        }
-    }
+                           String accountId, ChartColours chartColours) {}
 
     /** The server refused the key itself. */
     private static final class Rejected extends IOException {
@@ -79,6 +85,7 @@ public final class Account {
     private char[] key;  // null when logged out; guarded by this, as is state
     private String secret;  // the same key as saved on disk, encrypted; null when it is not saved
     private volatile SiteTheme theme;
+    private ChartColours chartColours;  // the last read that was not taken yet; guarded by this
     private volatile State state = State.loggedOut(DEFAULT_SERVER);
     private volatile String accountId = "";  // the server's name for the account, not a secret; "" when not known
     private volatile int session;  // counts logouts and other keys, so an answer for an earlier account can be dropped
@@ -210,6 +217,7 @@ public final class Account {
                     state = now;
                 }
                 keepTheme(profile.theme);
+                keepColours(base, profile.chartColours, id);
             }
             return state;
         }
@@ -242,13 +250,16 @@ public final class Account {
         String role = clean(Json.text(answer, "role", ""));
         role = role.isEmpty() ? "" : role.substring(0, 1).toUpperCase(Locale.ROOT) + role.substring(1);
         if (token.isEmpty()) {
-            return withoutSecrets(new Profile(name, new JsonObject(), role, "", null, id), keyText, null);
+            return withoutSecrets(new Profile(name, new JsonObject(), role, "", null, id, null), keyText, null);
         }
         JsonObject settings = null;
         String colour = "";
         SiteTheme siteTheme = null;
+        ChartColours colours = null;
         try {
+            long asked = System.nanoTime();
             JsonObject preferences = getJson(base, "/api/v1/sync/preferences", token);
+            colours = new ChartColours("", asked, chartColours(preferences));
             settings = Json.object(Json.get(preferences, "account_settings"));
             siteTheme = SiteTheme.from(SiteTheme.settingsIn(preferences), LocalDate.now());
             if (Json.bool(settings, "showInMembers", false)) {
@@ -269,14 +280,14 @@ public final class Account {
                 Log.info("The website session was not closed; it expires by itself.");
             }
         }
-        return withoutSecrets(new Profile(name, settings, role, colour, siteTheme, id), keyText, token);
+        return withoutSecrets(new Profile(name, settings, role, colour, siteTheme, id, colours), keyText, token);
     }
 
     /** A server that echoes the key or the session token must not get them shown or saved. */
     private static Profile withoutSecrets(Profile p, String keyText, String token) {
         String all = p.loginName + "\n" + p.settings + "\n" + p.role;
         boolean leaks = all.contains(keyText) || token != null && all.contains(token);
-        return leaks ? new Profile("", new JsonObject(), "", "", p.theme, p.accountId) : p;
+        return leaks ? new Profile("", new JsonObject(), "", "", p.theme, p.accountId, p.chartColours) : p;
     }
 
     /** The role of the only listed member with this name; null when nobody or more than one has it. */
@@ -341,9 +352,11 @@ public final class Account {
         if (!same) {
             session++;
             theme = null;  // of the account before this one
+            chartColours = null;
             SiteTheme.save(folder, null);
         }
         keepTheme(profile.theme);
+        keepColours(server, profile.chartColours, id);
         wipe();
         key = accepted;
         secret = encrypted;
@@ -354,6 +367,7 @@ public final class Account {
         session++;
         wipe();
         theme = null;
+        chartColours = null;
         SiteTheme.save(folder, null);
         state = State.loggedOut(state.server());
         accountId = "";
@@ -457,6 +471,83 @@ public final class Account {
         }
     }
 
+    /** Server and account id together; "" when the account is not known. */
+    static String identity(String server, String id) {
+        return id.isEmpty() ? "" : server + " " + id;
+    }
+
+    private void keepColours(String server, ChartColours read, String id) {
+        if (read != null && !id.isEmpty()) {
+            chartColours = new ChartColours(identity(server, id), read.asked(), read.colours());
+        }
+    }
+
+    /** The colours read last, once: an older answer must not undo what changed since. */
+    synchronized ChartColours takeChartColours() {
+        ChartColours read = chartColours;
+        chartColours = null;
+        return read;
+    }
+
+    /** The picked colours in a preferences answer; null when the answer has no chart_colors. */
+    private static Map<String, Integer> chartColours(JsonObject preferences) {
+        JsonObject saved = Json.object(Json.get(preferences, "chart_colors"));
+        if (saved == null) {
+            return null;
+        }
+        Map<String, Integer> colours = new LinkedHashMap<>();
+        for (String name : saved.keySet()) {
+            Integer rgb = ChartStyle.rgb(Json.text(saved, name, ""));
+            if (rgb != null) {
+                colours.put(name, rgb);
+            }
+        }
+        return colours;
+    }
+
+    /**
+     * Blocking: sends picked chart colours, and nothing else, to the account named owner; a null value removes one.
+     * Returns the colours the server has now, or null when it does not keep them.
+     */
+    Map<String, Integer> sendChartColours(String owner, Map<String, Integer> send) throws IOException {
+        try (Link link = open()) {
+            if (!identity(link.base, link.id).equals(owner)) {
+                throw new IOException("The login changed.");
+            }
+            String keyText = new String(link.held);
+            JsonObject login = new JsonObject();
+            login.addProperty("api_key", keyText);
+            HttpResponse<String> answer = post(link.base, "/api/v1/auth/key-login", login, link.held);
+            JsonObject session = answer.statusCode() == 200 ? Json.object(Json.parse(answer.body())) : null;
+            String token = Json.text(session, "session_token", "");
+            if (token.isEmpty()) {
+                throw new IOException("Could not sign in to save the chart colours (HTTP " + answer.statusCode() + ").");
+            }
+            try {
+                if (!Json.text(session, "user_scope", "").strip().equals(link.id) || !link.current()) {
+                    throw new IOException("The login changed.");
+                }
+                JsonObject colours = new JsonObject();
+                send.forEach((name, rgb) -> colours.add(name,
+                        rgb == null ? JsonNull.INSTANCE : new JsonPrimitive(ChartStyle.hex(rgb))));
+                JsonObject body = new JsonObject();
+                body.add("chart_colors", colours);
+                HttpResponse<String> response = send(link.base, "/api/v1/sync/preferences", token, "PUT",
+                        HttpRequest.BodyPublishers.ofString(body.toString()), LOGIN_TIME);
+                if (response.statusCode() != 200) {
+                    throw new IOException("The chart colours were not saved (HTTP " + response.statusCode() + ").");
+                }
+                return chartColours(Json.object(Json.parse(response.body())));
+            } finally {
+                try {
+                    send(link.base, "/api/v1/auth/logout", token, HttpRequest.BodyPublishers.noBody(), EXTRA_TIME);
+                } catch (IOException e) {
+                    Log.info("The website session was not closed; it expires by itself.");
+                }
+            }
+        }
+    }
+
     /** Blocking: a GET with the API key, to the server of this account only. Redirects are not followed. */
     HttpResponse<String> getWithKey(String path) throws IOException {
         String base;
@@ -545,6 +636,12 @@ public final class Account {
     /** A null body is a GET; a null bearer sends no login. */
     private HttpResponse<String> send(String base, String path, String bearer, HttpRequest.BodyPublisher body,
                                       Duration time) throws IOException {
+        return send(base, path, bearer, "POST", body, time);
+    }
+
+    /** The method is that of the body. */
+    private HttpResponse<String> send(String base, String path, String bearer, String method,
+                                      HttpRequest.BodyPublisher body, Duration time) throws IOException {
         try {
             HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path)).timeout(time)
                     .header("User-Agent", PriceFeed.USER_AGENT);
@@ -552,7 +649,7 @@ public final class Account {
                 request.header("Authorization", "Bearer " + bearer);
             }
             if (body != null) {
-                request.header("Content-Type", "application/json").POST(body);
+                request.header("Content-Type", "application/json").method(method, body);
             }
             HttpRequest ready = request.build();
             try {

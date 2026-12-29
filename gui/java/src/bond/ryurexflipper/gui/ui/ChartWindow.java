@@ -46,6 +46,7 @@ final class ChartWindow {
         frame.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent e) { onClose.run(); }
         });
+        Scaling.apply(frame);  // the factor of the main window; this window keeps its own size
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         frame.setMinimumSize(new Dimension(720, 420));
         frame.setSize(Math.min(1200, screen.width), Math.min(760, screen.height));

@@ -23,6 +23,7 @@ final class AppWindow {
     final SlotAdvisorTab slots;
     final SettingsTab settings;
     final ScansTab scans;
+    final TrackingTab tracking;
     final Prices prices;
     private final App app;
     private final Notifier notifier;
@@ -39,6 +40,15 @@ final class AppWindow {
     };
     private boolean statusBad;
     private Dimension normalSize;
+    /** The factor that follows the window, in percent; used also to limit a fixed choice. */
+    private int automatic = 100;
+    private final javax.swing.Timer resized = new javax.swing.Timer(200, e -> {
+        if (Scaling.dragging()) {
+            ((javax.swing.Timer) e.getSource()).restart();
+        } else {
+            rescale();
+        }
+    });
     /** The chart opened from a row menu; null while its window is closed. */
     private ChartPane rowChart;
 
@@ -71,7 +81,8 @@ final class AppWindow {
         tabs.addTab("Suggested slots", new SuggestedSlotsTab(app, prices));
         tabs.addTab("Scans", scans);
         tabs.addTab("Analytics", new AnalyticsTab(app, prices));
-        tabs.addTab("Tracking", new TrackingTab(app, prices));
+        tracking = new TrackingTab(app, prices);
+        tabs.addTab("Tracking", tracking);
         tabs.addTab("Settings", settingsScroll);
         tabs.putClientProperty(FlatClientProperties.TABBED_PANE_TRAILING_COMPONENT, accountCorner());
         app.onAccount(this::showAccount);
@@ -98,9 +109,9 @@ final class AppWindow {
         root.setBorder(BorderFactory.createEmptyBorder(8, 14, 10, 14));
         // The notices stay above the bar with limits, on the tabs that have one.
         root.add(app.messages.over(tabs, () -> switch (tabs.getSelectedIndex()) {
-            case 0 -> flipping.bar.getHeight() + 18;
-            case 2, 3, 4, 6 -> 50;  // the Scans tab has its bar at the top
-            default -> 10;
+            case 0 -> flipping.bar.getHeight() + Scaling.px(18);
+            case 2, 3, 4, 6 -> Scaling.px(50);  // the Scans tab has its bar at the top
+            default -> Scaling.px(10);
         }));
         tabs.addChangeListener(e -> app.messages.getParent().revalidate());
         root.add(foot, BorderLayout.SOUTH);
@@ -124,8 +135,13 @@ final class AppWindow {
                 if (frame.getExtendedState() == JFrame.NORMAL) {
                     normalSize = frame.getSize();
                 }
+                if (!app.testing) {  // test pictures give the size themselves
+                    resized.restart();
+                }
             }
         });
+        resized.setRepeats(false);
+        app.onRescale(this::rescale);
         key("F5", () -> prices.load(true));
         key("control F", () -> {
             tabs.setSelectedIndex(0);
@@ -183,7 +199,20 @@ final class AppWindow {
         prices.checkAlerts();
     }
 
+    private void rescale() {
+        rescale(frame.getWidth(), frame.getHeight());
+    }
+
+    /** The factor for a window of this size. */
+    void rescale(int width, int height) {
+        automatic = Scaling.automatic(automatic, width, height);
+        int choice = app.settings().uiScale();
+        Scaling.set(Scaling.effective(choice, automatic));
+        settings.showSize(choice, Scaling.percent());
+    }
+
     void open() {
+        rescale();  // before it is shown, so nothing jumps
         frame.setVisible(true);
         SwingUtilities.invokeLater(() -> flipping.placeDivider(app.settings().dividerLocation()));
         prices.start();

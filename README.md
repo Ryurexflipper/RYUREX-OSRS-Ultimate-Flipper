@@ -16,13 +16,14 @@ Live prices, flip suggestions, charts and flip tracking, with every profit shown
 [**Open the website**](https://ryurexflipper.bond) ·
 [**Read the docs**](docs/README.md) ·
 [Quick start](#quick-start) ·
-[Build the app](#build-the-app) ·
+[Java app](#the-java-app) ·
+[Python app](#the-python-app) ·
 [Features](#features) ·
 [Run it yourself](#run-it-yourself) ·
 [How it works](#how-it-works) ·
 [FAQ](#faq)
 
-<img src="docs/images/demo.gif" alt="Slideshow of the website: dashboard, item page, price chart, intelligence and market watch" width="850">
+<img src="docs/images/java-flipping.webp" alt="The Java app: a table of flips, the key numbers of one item and its price chart" width="850">
 
 </div>
 
@@ -32,8 +33,8 @@ Live prices, flip suggestions, charts and flip tracking, with every profit shown
 |---|---|---|
 | Look at prices and flips | Open [ryurexflipper.bond](https://ryurexflipper.bond) | No |
 | Use it inside the game | Install the RuneLite plugin (not on the Plugin Hub yet) | Yes, free |
-| Use the app on Windows | [Build](#build-the-app) the exe edition or the Python edition | Yes, free |
-| Use the separate Java app on Windows | [Build the Java app](#the-java-app) | Not for prices |
+| Use the desktop app on Windows | [Build the Java app](#the-java-app), the main desktop app | Not for prices |
+| Use Market Intel or the paper trader on Windows | [Build the Python app](#build-the-app): the exe edition or the Python edition | Yes, free |
 | Have the website on my own PC too | Press **Local Dashboard** in the app: [locally or with Docker](#start-locally-or-with-docker) | Yes, free |
 | Run it from the source code | [Start one Docker container](#run-it-yourself) | Your own |
 
@@ -72,7 +73,49 @@ More help: [desktop app docs](https://ryurexflipper.bond/docs/gui-tools) and [ru
 
 </details>
 
-## Build the app
+## The Java app
+
+The main desktop app for Windows. It is a program of its own: it does not need Python, the engine or Docker, and it shows
+prices, charts, scans and conversions without a key. Version 0.5.9.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/java-chart.webp" alt="Large price chart with moving average, Bollinger bands, RSI and volume"><br><sub><b>Charts:</b> indicators, drawing tools and volume</sub></td>
+    <td width="50%"><img src="docs/images/java-suggested.webp" alt="Eight suggested items spread over a bank of 50m"><br><sub><b>Suggested slots:</b> up to 8 items spread over your bank</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/java-scans.webp" alt="Scans tab with items under their average of the last hour"><br><sub><b>Scans:</b> dips, dumps and hardly traded items</sub></td>
+    <td><img src="docs/images/java-tracking.webp" alt="Own flip log with made-up sample flips, profit over time and best items"><br><sub><b>Tracking:</b> your account or your own log (made-up flips here)</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/java-conversions.webp" alt="Potion conversions with cost, profit and a chart"><br><sub><b>Conversions:</b> potions, sets, crafting, herbs and high alchemy</sub></td>
+    <td><img src="docs/images/java-themes.webp" alt="The same window in the light theme and in the Christmas theme"><br><sub><b>Themes:</b> dark, light and the themes of the website</sub></td>
+  </tr>
+</table>
+
+The pictures show an app built from this source, which has no item pictures.
+
+### Build the Java app
+
+You need 64-bit Windows, a [JDK](https://jdk.java.net/) version 17 or newer, [Git](https://git-scm.com/downloads/win) and
+the internet. There is no ready-made `.exe` to download.
+
+```powershell
+git clone https://github.com/Ryurexflipper/RYUREX-OSRS-Ultimate-Flipper.git C:\build\Ryurexflipper
+cd C:\build\Ryurexflipper\gui\java
+powershell -ExecutionPolicy Bypass -File build.ps1 -Jdk "C:\Program Files\Java\jdk-23"
+```
+
+Put the folder of your own JDK after `-Jdk`. Then start `dist\RyurexFlipperJava\RyurexFlipperJava.exe`. More in
+[its own readme](gui/java/README.md).
+
+## The Python app
+
+The second desktop app. It stays in this repository and has what the Java app does not have: Market Intel and its signal
+alerts, the Analytics tab of the Python version, the recipes list of the flip log, the paper trader, and **Local
+Dashboard**, which runs the engine and the website on your own PC.
+
+### Build the app
 
 You build the Windows app yourself from this repository, with the scripts in [`scripts`](scripts). There is no ready-made
 `.exe` to download. There are two editions, and they do the same things: the desktop app, plus the engine, the account
@@ -97,7 +140,7 @@ and the internet.
 | **Yes, only with Docker** | Skip `build-web.ps1`, use `-NoWebsite` | Docker builds and runs the website |
 | **No** | Skip `build-web.ps1`, use `-NoWebsite` | Offers to open ryurexflipper.bond |
 
-### 1. Get the code and build the website
+#### 1. Get the code and build the website
 
 Open PowerShell and run these lines. Leave out the last one if you use `-NoWebsite`:
 
@@ -110,7 +153,7 @@ Set-ExecutionPolicy -Scope Process Bypass    # allows the scripts in this window
 
 `build-web.ps1` downloads Node.js 22 into `C:\build\node`, checks it against the official checksum and builds the website.
 
-### 2. Build your edition
+#### 2. Build your edition
 
 **Exe edition:**
 
@@ -134,7 +177,7 @@ Set-ExecutionPolicy -Scope Process Bypass    # allows the scripts in this window
 The script must end with `checks: 0 problems`. Do you want both? Build the exe edition first, because it needs an empty
 output folder.
 
-### 3. Start it
+#### 3. Start it
 
 | | Exe edition | Python edition |
 |---|---|---|
@@ -146,19 +189,6 @@ Copy the whole folder and keep all files together. Then log in with your free `!
 edition installs its packages into a `.venv` folder and needs the internet.
 
 More detail: [install and update](docs/10-install-and-update.md) and [build from source](docs/12-build-from-source.md).
-
-### The Java app
-
-There is also a desktop app written in Java. It is a separate program with its own settings: it does not need Python, the
-engine or Docker, and shows prices without a key. It is newer and has no Market Intel, no flip log to edit and no paper
-trader. You need a JDK, version 17 or newer:
-
-```powershell
-cd C:\build\Ryurexflipper\gui\java
-powershell -ExecutionPolicy Bypass -File build.ps1 -Jdk "C:\Program Files\Java\jdk-23"
-```
-
-Then start `dist\RyurexFlipperJava\RyurexFlipperJava.exe`. More in [its own readme](gui/java/README.md).
 
 ### Start locally or with Docker
 
@@ -206,7 +236,21 @@ docker compose stop             # stop; your data stays in the Docker volume
 
 </details>
 
+### Screenshots of the Python app
+
+<img src="docs/images/app-flipping.webp" alt="Flipping tab with presets, filters and a list of items with buy price, sell price and sell price after tax">
+<sub><b>Flipping:</b> presets, filters and prices after tax</sub>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/app-tracking.webp" alt="Tracking Dashboard with profit, win rate and flips per item"><br><sub><b>Tracking Dashboard:</b> your own flips and profit</sub></td>
+    <td width="50%"><img src="docs/images/app-conversions.webp" alt="Conversions tab with potion profits after tax"><br><sub><b>Conversions:</b> potions, sets, crafting, high alchemy and herbs</sub></td>
+  </tr>
+</table>
+
 ## Features
+
+These are features of the website and the engine. The desktop apps have most of them.
 
 | | |
 |---|---|
@@ -229,6 +273,8 @@ docker compose stop             # stop; your data stays in the Docker volume
 
 ### Website
 
+<img src="docs/images/demo.gif" alt="Slideshow of the website: dashboard, item page, price chart, intelligence and market watch" width="850">
+
 <table>
   <tr>
     <td width="50%"><img src="docs/images/dashboard.webp" alt="Dashboard with live prices and filters"><br><sub><b>Dashboard:</b> live prices, filters and presets</sub></td>
@@ -237,18 +283,6 @@ docker compose stop             # stop; your data stays in the Docker volume
   <tr>
     <td><img src="docs/images/chart.webp" alt="Price chart with buy, sell and live lines"><br><sub><b>Chart:</b> buy, sell and live price</sub></td>
     <td><img src="docs/images/intelligence.webp" alt="Potion profits after tax"><br><sub><b>Intelligence:</b> recipe and conversion profits</sub></td>
-  </tr>
-</table>
-
-### Desktop app
-
-<img src="docs/images/app-flipping.webp" alt="Flipping tab with presets, filters and a list of items with buy price, sell price and sell price after tax">
-<sub><b>Flipping:</b> presets, filters and prices after tax</sub>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/app-tracking.webp" alt="Tracking Dashboard with profit, win rate and flips per item"><br><sub><b>Tracking Dashboard:</b> your own flips and profit</sub></td>
-    <td width="50%"><img src="docs/images/app-conversions.webp" alt="Conversions tab with potion profits after tax"><br><sub><b>Conversions:</b> potions, sets, crafting, high alchemy and herbs</sub></td>
   </tr>
 </table>
 
@@ -317,7 +351,7 @@ time: `engine`, `head`, `web`, `collector`, `stat-cache` or `paper`.
 
 </details>
 
-### Desktop app from source
+### Python app from source
 
 Start the services first, with Docker or without. Then double-click `RyurexFlipperUltimateGUI-Python.bat` (needs
 Python 3.12).
@@ -343,8 +377,8 @@ gold.
 
 | Folder | What is in it |
 |---|---|
-| [`gui/`](gui) | The engine and the desktop app (Python) |
-| [`gui/java/`](gui/java) | The separate desktop app in Java |
+| [`gui/`](gui) | The engine and the Python desktop app |
+| [`gui/java/`](gui/java) | The Java desktop app |
 | [`web/`](web) | The website (Next.js) |
 | [`head/`](head) | The account service (Python) |
 | [`scripts/`](scripts), [`release/`](release) | Start and build scripts, and the Docker files of the editions |

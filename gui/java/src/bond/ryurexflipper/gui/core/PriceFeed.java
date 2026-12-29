@@ -23,7 +23,7 @@ import java.util.function.LongSupplier;
 
 /** Read-only client for the public OSRS Wiki price feed. Calls block, so never use it on the Swing thread. */
 public final class PriceFeed {
-    static final String USER_AGENT = "RyurexFlipperJava/0.3";
+    static final String USER_AGENT = "RyurexFlipperJava/0.5";
     static final int MAX_SERIES = 60;
     private static final long LATEST_TTL = 20, AVERAGE_TTL = 60, SERIES_TTL = 60, MAPPING_TTL = 6 * 3600;
     /** An hour that is over hardly changes any more; asked again in case the feed was still filling it. */

@@ -71,12 +71,14 @@ try:
     from app.backend.srv import key_hash as _key_hash
     from app.backend.srv import user_roles as _user_roles
     from app.backend.srv import tier_limits as _tier_limits
+    from app.backend.srv import push_events as _push_events
     from app.backend.srv.atomic_io import atomic_write_json
 except ImportError:  # started as a plain script from this folder
     import user_data as _user_data  # type: ignore
     import key_hash as _key_hash  # type: ignore
     import user_roles as _user_roles  # type: ignore
     import tier_limits as _tier_limits  # type: ignore
+    import push_events as _push_events  # type: ignore
     from atomic_io import atomic_write_json  # type: ignore
 
 try:
@@ -4121,6 +4123,7 @@ async def lifespan(app: FastAPI):
     retention_task = asyncio.create_task(_retention_loop())
     pick_scheduler = _start_pick_scheduler()
     paper_phase1 = _start_paper_phase1()
+    _push.start()
     yield
     # Shutdown: Clean up connections
     retention_task.cancel()
@@ -4128,6 +4131,7 @@ async def lifespan(app: FastAPI):
         pick_scheduler.stop()
     if paper_phase1 is not None:
         paper_phase1.stop()
+    _push.stop()
     logger.info("Shutting down RYUREX Core Headless Engine...")
 
 app = FastAPI(
@@ -7956,28 +7960,6 @@ def _plugin_alert_gate(api_ctx: Dict[str, Any], before: List[Dict[str, Any]], af
     return _alert_change_error(api_ctx, others + before, others + after)
 
 
-_ALERT_OPS = {
-    "<=": lambda a, b: a <= b, "<": lambda a, b: a < b,
-    ">=": lambda a, b: a >= b, ">": lambda a, b: a > b,
-}
-
-
-def _alert_conditions_met(conditions: List[Dict[str, Any]], values: Dict[str, int]) -> bool:
-    """All conditions must hold. Unknown fields or operators never trigger (fail quiet, not noisy)."""
-    for cond in conditions:
-        field = str(cond.get("field") or "").strip().lower()
-        op = _ALERT_OPS.get(str(cond.get("op") or "").strip())
-        if field not in values or op is None:
-            return False
-        try:
-            target = float(cond.get("value") or 0)
-        except Exception:
-            return False
-        if values[field] <= 0 or not op(values[field], target):
-            return False
-    return True
-
-
 @app.get("/api/v1/local/item-alerts")
 async def get_item_alerts(request: Request, api_ctx: Dict[str, Any] = Depends(_require_api_access)):
     try:
@@ -8081,48 +8063,27 @@ async def check_item_alerts(request: Request, api_ctx: Dict[str, Any] = Depends(
                 name_index[item_name.lower()] = int(iid)
             limit_index[int(iid)] = int(row.get("limit", 0) or 0)
 
-        triggered: List[Dict[str, Any]] = []
-        now_ts = int(time.time())
-        for alert in alerts:
-            if not isinstance(alert, dict) or not bool(alert.get("enabled", True)):
-                continue
-            item_name = str(alert.get("item_name", "") or alert.get("name", "") or "").strip()
-            item_id = int(alert.get("item_id", 0) or 0)
-            if item_id <= 0 and item_name:
-                item_id = int(name_index.get(item_name.lower(), 0) or 0)
-            if item_id <= 0 or item_id not in latest_df.index:
-                continue
-
+        def price_of(item_id: int) -> Optional[tuple[int, int]]:
+            if item_id not in latest_df.index:
+                return None
             latest_row = latest_df.loc[item_id]
-            buy_price = int(latest_row.get("low", 0) or 0)
-            sell_price = int(latest_row.get("high", 0) or 0)
-            margin_gp = max(0, sell_price - buy_price)
-            limit_gp = max(0, int(limit_index.get(item_id, 0) or 0))
-            potential_profit = margin_gp * limit_gp
+            return int(latest_row.get("low", 0) or 0), int(latest_row.get("high", 0) or 0)
 
-            conditions = [c for c in (alert.get("conditions") or []) if isinstance(c, dict)]
-            if conditions:
-                values = {"buy": buy_price, "sell": sell_price, "margin": margin_gp, "profit": potential_profit}
-                if not _alert_conditions_met(conditions, values):
-                    continue
-            else:
-                min_profit = int(alert.get("min_profit_gp", 0) or 0)
-                min_margin = int(alert.get("min_margin_gp", 0) or 0)
-                if potential_profit < min_profit or margin_gp < min_margin:
-                    continue
-
-            triggered.append(
-                {
-                    "id": str(alert.get("id", "") or ""),
-                    "item_id": item_id,
-                    "item_name": item_name,
-                    "buy_price": buy_price,
-                    "sell_price": sell_price,
-                    "margin_gp": margin_gp,
-                    "potential_profit": potential_profit,
-                    "triggered_at": now_ts,
-                }
-            )
+        now_ts = int(time.time())
+        triggered: List[Dict[str, Any]] = [
+            {
+                "id": str(hit["alert"].get("id", "") or ""),
+                "item_id": hit["item_id"],
+                "item_name": hit["item_name"],
+                "buy_price": hit["values"]["buy"],
+                "sell_price": hit["values"]["sell"],
+                "margin_gp": hit["values"]["margin"],
+                "potential_profit": hit["values"]["profit"],
+                "triggered_at": now_ts,
+            }
+            for hit in _push_events.evaluate_alerts(alerts, price_of, name_index, limit_index)
+            if hit["met"]
+        ]
 
         return {"status": "ok", "triggered": triggered, "alerts": alerts}
     except Exception as exc:
@@ -9998,6 +9959,7 @@ async def sync_me_export(api_ctx: Dict[str, Any] = Depends(_require_api_access))
     user_scope = str(api_ctx.get("user_scope", key_id) or key_id)
     synced = await asyncio.to_thread(_user_data.export_sqlite, _user_db_path(user_scope))
     usage = await asyncio.to_thread(_user_data.export_usage_logs, DB_PATH, key_id)
+    phone_notifications = await asyncio.to_thread(_push.export_user, user_scope)
     return {
         "status": "ok",
         "generated_at": int(time.time()),
@@ -10009,6 +9971,7 @@ async def sync_me_export(api_ctx: Dict[str, Any] = Depends(_require_api_access))
         },
         "synced_data": synced,
         "api_usage_log": usage,
+        "phone_notifications": phone_notifications,
         "notes": (
             "The API key itself is not included. api_usage_log lists requests made with your key. No IP address is stored "
             "for those requests (rows written before 2026-11-01 were cleaned); rows are deleted automatically after 30 days."
@@ -10043,7 +10006,9 @@ async def sync_me_erase(
             file_removed = _user_data.erase_sqlite_file(_user_db_path(user_scope))
             log_rows = _user_data.erase_usage_logs(DB_PATH, key_id)
             registries = _user_data.remove_api_key(raw_key, label, [CONFIG_PATH, SHARED_API_KEYS_PATH])
-        return {"database_removed": file_removed, "usage_log_rows_removed": log_rows, "key_registries_changed": registries}
+        push_rows = _push.erase_user(user_scope)
+        return {"database_removed": file_removed, "usage_log_rows_removed": log_rows, "key_registries_changed": registries,
+                "phone_notification_rows_removed": push_rows}
 
     report = await asyncio.to_thread(_erase)
     # No identifier is logged: only that an erasure happened.
@@ -10242,8 +10207,10 @@ async def websocket_endpoint(websocket: WebSocket):
 # --- RuneLite plugin API (/api/v1/plugin/*), see plugin_routes.py ---------------------------------
 try:
     from app.backend.srv import plugin_routes as _plugin_routes
+    from app.backend.srv import push_routes as _push_routes
 except ImportError:  # started as a plain script from this folder
     import plugin_routes as _plugin_routes  # type: ignore
+    import push_routes as _push_routes  # type: ignore
 _plugin_item_names: Dict[int, str] = {}
 _plugin_item_names_at = 0.0
 
@@ -10318,6 +10285,17 @@ def _plugin_write_favorites(user_scope: str, names: List[str]) -> None:
         conn.commit()
 
 
+# Phone notifications; does nothing unless RYUREX_FCM_CREDENTIALS names a usable service account file.
+_push = _push_routes.PushService(os.path.dirname(DB_PATH), _push_routes.Sources(
+    alerts=lambda scope: _alerts_read({"mode": "key", "user_scope": scope}),
+    latest=lambda: (_cached_latest_payload() or {}).get("data", {}),
+    mapping=_cached_mapping_payload,
+    aggregate=lambda step: (_cached_aggregate_payload(step) or {}).get("data", {}),
+    user_db_path=_user_db_path,
+    tax=_ge_tax,
+    key_ids=lambda: _push_routes.configured_key_ids(_api_access_settings, SHARED_API_KEYS_PATH, CONFIG_PATH),
+))
+
 _plugin_routes.register(
     app,
     _require_strict_api_access,
@@ -10339,6 +10317,8 @@ _plugin_routes.register(
     picks=_plugin_picks,
     proven=_plugin_proven,
     refresh_status=_price_refresh_status,
+    slot_observer=_push.observe_slots if _push.available else None,
+    extra_routes=_push.register_routes,
 )
 
 # --- Flip exchange with the desktop app, only in the Docker container of a Ryurexflipper edition ---

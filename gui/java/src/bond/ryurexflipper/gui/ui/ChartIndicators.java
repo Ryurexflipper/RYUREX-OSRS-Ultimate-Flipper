@@ -25,8 +25,20 @@ import java.util.function.DoubleUnaryOperator;
  */
 final class ChartIndicators {
     /** The height of a line of text above the chart, and of one pane. */
-    static final int ROW = 15, PANE = 60;
-    private static final int BETWEEN = 14, TEXT_ROWS = 2;
+    static int ROW, PANE;  // pixels at the factor of now, see sizes()
+    private static int BETWEEN;
+    private static final int TEXT_ROWS = 2;
+
+    static {
+        sizes();
+        Scaling.onChange(ChartIndicators::sizes);
+    }
+
+    private static void sizes() {
+        ROW = Scaling.px(15);
+        PANE = Scaling.px(60);
+        BETWEEN = Scaling.px(14);
+    }
     private static final float[] DASHED = {5f, 4f}, DOTTED = {1.5f, 3.5f};
 
     /** A line over the prices. breaks: the line also stops at missing values, not only where data is missing. */
@@ -288,9 +300,9 @@ final class ChartIndicators {
             if (named - at >= fm.getHeight()) {
                 Color ground = Theme.chart();  // on the chart's own colour, so the lines behind do not disturb
                 g.setColor(new Color(ground.getRed(), ground.getGreen(), ground.getBlue(), 215));
-                g.fill(new Rectangle2D.Double(left + 2, at - fm.getHeight() - 1, fm.stringWidth(text) + 4, fm.getHeight()));
+                g.fill(new Rectangle2D.Double(left + Scaling.px(2), at - fm.getHeight() - 1, fm.stringWidth(text) + Scaling.px(4), fm.getHeight()));
                 g.setColor(textColour(part));
-                g.drawString(text, left + 4, (float) at - 3);
+                g.drawString(text, left + Scaling.px(4), (float) at - Scaling.px(3));
                 named = at;
             }
         }
@@ -348,7 +360,7 @@ final class ChartIndicators {
         int width = 0;
         for (Pane pane : panes) {
             for (double v : range(pane, on, from, to)) {
-                width = Math.max(width, fm.stringWidth(axisText(pane.kind, v)) + 16);
+                width = Math.max(width, fm.stringWidth(axisText(pane.kind, v)) + Scaling.px(16));
             }
         }
         return width;
@@ -360,7 +372,7 @@ final class ChartIndicators {
         FontMetrics fm = g.getFontMetrics();
         for (int p = 0; p < count; p++) {
             Pane pane = panes.get(p);
-            int y = top + p * PANE, above = y + 16, below = y + PANE - 4;
+            int y = top + p * PANE, above = y + Scaling.px(16), below = y + PANE - Scaling.px(4);
             double[] range = range(pane, on, from, to);
             DoubleUnaryOperator at = v -> below - (v - range[0]) / (range[1] - range[0]) * (below - above);
             g.setColor(Theme.grid());
@@ -374,9 +386,9 @@ final class ChartIndicators {
                     g.setColor(Theme.grid());
                     g.draw(new Line2D.Double(left, py, right, py));
                 }
-                if (named.stream().allMatch(other -> Math.abs(other - py) >= 12)) {
+                if (named.stream().allMatch(other -> Math.abs(other - py) >= Scaling.px(12))) {
                     g.setColor(Theme.chartText());
-                    g.drawString(axisText(pane.kind, v), right + 8, (float) py + fm.getAscent() / 2f - 1);
+                    g.drawString(axisText(pane.kind, v), right + Scaling.px(8), (float) py + fm.getAscent() / 2f - 1);
                     named.add(py);
                 }
             }
@@ -395,7 +407,7 @@ final class ChartIndicators {
     /** Green above zero and red below. Points that share a pixel column give one bar each way. */
     private void bars(Graphics2D g, PriceChart chart, PriceChart.Visible on, double[] values, DoubleUnaryOperator y,
                       int left, int right) {
-        double width = Math.max(1, Math.min(10, (double) (right - left) / Math.max(1, on.last() - on.first() + 1) - 1));
+        double width = Math.max(1, Math.min(Scaling.px(10), (double) (right - left) / Math.max(1, on.last() - on.first() + 1) - 1));
         double column = Double.NaN, x = 0, up = 0, down = 0, zero = y.applyAsDouble(0);
         for (int i = on.first(), stop = on.last() + 1; i <= stop; i++) {
             double px = i == stop ? Double.NaN : Math.floor(chart.x(shown.get(i).time()));
@@ -428,10 +440,10 @@ final class ChartIndicators {
             Pane pane = panes.get(p);
             String title = paneTitle(p, count, hover);
             g.setColor(Theme.chartText());
-            g.drawString(title, left, top + p * PANE + 13);
+            g.drawString(title, left, top + p * PANE + Scaling.px(13));
             String value = paneText(pane.kind, pane.values[hover >= 0 ? hover : latest(pane.values)]);
             g.setColor(textColour(pane.kind == Kind.NET_MARGIN && value.startsWith("-") ? Part.NET_DOWN : paneColour(pane.kind)));
-            g.drawString(value, left + g.getFontMetrics().stringWidth(title + "  "), top + p * PANE + 13);
+            g.drawString(value, left + g.getFontMetrics().stringWidth(title + "  "), top + p * PANE + Scaling.px(13));
         }
     }
 
@@ -664,7 +676,7 @@ final class ChartIndicators {
         double py = y.applyAsDouble(average[hover]);
         if (py >= top && py <= bottom) {
             g.setColor(colour(style, Part.AVERAGE));
-            g.fill(new Ellipse2D.Double(px - 3, py - 3, 6, 6));
+            g.fill(new Ellipse2D.Double(px - Scaling.px(3f), py - Scaling.px(3f), Scaling.px(6f), Scaling.px(6f)));
         }
     }
 
@@ -686,7 +698,8 @@ final class ChartIndicators {
             case SELL_VOLUME -> PriceChart.sellVolume(style);
             case BUY_VOLUME -> PriceChart.buyVolume(style);
             case DRAWING -> DrawingLayer.color();
-            case AVERAGE, LIVE -> Theme.indicator(0x9ad67a);
+            case AVERAGE -> Theme.indicator(0xc8ccd4);
+            case LIVE -> Theme.indicator(0x62b0ff);
             case SMA -> Theme.indicator(0xc084fc);
             case EMA -> Theme.indicator(0x22d3ee);
             case BOLLINGER -> Theme.indicator(0xf472b6);

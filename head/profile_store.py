@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -42,6 +43,14 @@ _VALID_INTELLIGENCE_THRESHOLD_KEYS: frozenset[str] = frozenset(
 )
 
 
+# Keys are spelled as in web/src/features/items/chart/chartColors.ts; the other apps use the same names.
+CHART_COLOR_KEYS: tuple[str, ...] = (
+    "buy", "sell", "live", "sma", "ema", "bollinger", "vwap", "rsi", "spread", "netUp", "netDown",
+    "support", "resistance", "donchianUpper", "donchianLower", "supertrendUp", "supertrendDown",
+)
+_HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
+
+
 def _safe_int(value: Any, default: int = 0) -> int:
     try:
         return int(value)
@@ -67,6 +76,7 @@ def default_web_profile(user_scope: str = "") -> dict[str, Any]:
         "account_settings": {},
         "theme_settings": {},
         "intelligence_state": {},
+        "chart_colors": {},
         "source": "v3",
         "imported_from_legacy_at": 0,
         "last_write_origin": "",
@@ -338,6 +348,34 @@ def sanitize_intelligence_state_payload(payload: dict[str, Any]) -> dict[str, An
     return safe_payload
 
 
+def sanitize_chart_colors_payload(payload: dict[str, Any]) -> dict[str, str]:
+    """Only the colours the user picked: known keys with a ``#rrggbb`` value, lower case."""
+    if not isinstance(payload, dict):
+        return {}
+    return {
+        key: value.lower()
+        for key in CHART_COLOR_KEYS
+        if isinstance(value := payload.get(key), str) and _HEX_COLOR_RE.fullmatch(value)
+    }
+
+
+def merge_chart_colors(current: dict[str, str], patch: dict[str, Any]) -> dict[str, str]:
+    """Per-key merge: a colour sets the key, None removes it, anything else is ignored."""
+    merged = dict(current)
+    merged.update(sanitize_chart_colors_payload(patch))
+    for key, value in patch.items():
+        if value is None:
+            merged.pop(key, None)
+    return merged
+
+
+def _load_chart_colors(text: Any) -> dict[str, str]:
+    try:
+        return sanitize_chart_colors_payload(json.loads(str(text or "{}")))
+    except Exception:
+        return {}
+
+
 def ensure_profile_tables(db_path: Path = DB_PATH) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db_path, timeout=30.0) as conn:
@@ -354,6 +392,7 @@ def ensure_profile_tables(db_path: Path = DB_PATH) -> None:
                 account_settings_json TEXT NOT NULL DEFAULT '{}',
                 theme_settings_json TEXT NOT NULL DEFAULT '{}',
                 intelligence_state_json TEXT NOT NULL DEFAULT '{}',
+                chart_colors_json TEXT NOT NULL DEFAULT '{}',
                 source TEXT NOT NULL DEFAULT 'v3',
                 imported_from_legacy_at INTEGER NOT NULL DEFAULT 0,
                 last_write_origin TEXT NOT NULL DEFAULT '',
@@ -379,6 +418,10 @@ def ensure_profile_tables(db_path: Path = DB_PATH) -> None:
             conn.execute(
                 "ALTER TABLE user_web_profile_v3 ADD COLUMN intelligence_state_json TEXT NOT NULL DEFAULT '{}'"
             )
+        if "chart_colors_json" not in columns:
+            conn.execute(
+                "ALTER TABLE user_web_profile_v3 ADD COLUMN chart_colors_json TEXT NOT NULL DEFAULT '{}'"
+            )
         if "version" not in columns:
             conn.execute(
                 "ALTER TABLE user_web_profile_v3 ADD COLUMN version INTEGER NOT NULL DEFAULT 0"
@@ -395,7 +438,7 @@ def load_web_profile(user_scope: str, db_path: Path = DB_PATH) -> dict[str, Any]
             SELECT schema_version, favorites_json, alerts_json, blocklist_json, live_price_json,
                    presets_json, account_settings_json, theme_settings_json, source,
                    imported_from_legacy_at, last_write_origin, created_at, updated_at, version,
-                   intelligence_state_json
+                   intelligence_state_json, chart_colors_json
             FROM user_web_profile_v3
             WHERE user_scope = ?
             """,
@@ -451,6 +494,7 @@ def load_web_profile(user_scope: str, db_path: Path = DB_PATH) -> dict[str, Any]
         "account_settings": sanitize_account_settings_payload(account_settings if isinstance(account_settings, dict) else {}),
         "theme_settings": sanitize_theme_settings_payload(theme_settings if isinstance(theme_settings, dict) else {}),
         "intelligence_state": sanitize_intelligence_state_payload(intelligence_state if isinstance(intelligence_state, dict) else {}),
+        "chart_colors": _load_chart_colors(row[15]),
         "source": str(row[8] or defaults["source"])[:64] or defaults["source"],
         "imported_from_legacy_at": max(0, _safe_int(row[9], 0)),
         "last_write_origin": str(row[10] or "")[:64],
@@ -473,6 +517,7 @@ def upsert_web_profile(
     account_settings: dict[str, Any] | None = None,
     theme_settings: dict[str, Any] | None = None,
     intelligence_state: dict[str, Any] | None = None,
+    chart_colors: dict[str, Any] | None = None,
     source: str | None = None,
     imported_from_legacy_at: int | None = None,
     last_write_origin: str | None = None,
@@ -520,19 +565,29 @@ def upsert_web_profile(
     ).strip()[:64]
     now = int(time.time())
     created_at = max(0, _safe_int(current.get("created_at", 0), 0)) or now
-    # Server-owned monotonic version: every write bumps it. The pull/push sync
-    # exchange uses this for last-write-wins reconciliation.
-    new_version = max(0, _safe_int(current.get("version", 0), 0)) + 1
 
     with sqlite3.connect(db_path, timeout=30.0) as conn:
+        # Chart colours are read and merged under the write lock, so two apps changing different keys at the same
+        # time both keep their change. INSERT OR REPLACE drops any column it does not name, so they are always written.
+        conn.execute("BEGIN IMMEDIATE")
+        stored = conn.execute(
+            "SELECT chart_colors_json, version FROM user_web_profile_v3 WHERE user_scope = ?",
+            (safe_user_scope,),
+        ).fetchone()
+        clean_chart_colors = _load_chart_colors(stored[0]) if stored else {}
+        if chart_colors is not None:
+            clean_chart_colors = merge_chart_colors(clean_chart_colors, chart_colors)
+        # Server-owned monotonic version: every write bumps it. The pull/push sync
+        # exchange uses this for last-write-wins reconciliation.
+        new_version = max(0, _safe_int(stored[1] if stored else 0, 0)) + 1
         conn.execute(
             """
             INSERT OR REPLACE INTO user_web_profile_v3 (
                 user_scope, schema_version, favorites_json, alerts_json, blocklist_json,
                 live_price_json, presets_json, account_settings_json, theme_settings_json,
                 source, imported_from_legacy_at, last_write_origin,
-                created_at, updated_at, version, intelligence_state_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_at, updated_at, version, intelligence_state_json, chart_colors_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 safe_user_scope,
@@ -551,6 +606,7 @@ def upsert_web_profile(
                 now,
                 new_version,
                 json.dumps(clean_intelligence_state, ensure_ascii=False),
+                json.dumps(clean_chart_colors),
             ),
         )
         conn.commit()

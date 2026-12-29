@@ -111,6 +111,7 @@ public final class TrackingTabTests {
         ui(() -> tab.refresh());
         check(fake.asked.isEmpty(), "nothing is read while the tab is not on screen");
         ui(() -> {
+            tab.view(false);  // chosen by hand: it stays when the login goes
             fake.in = false;
             tab.shown = () -> true;
             tab.refresh();
@@ -245,7 +246,7 @@ public final class TrackingTabTests {
             JTabbedPane tabs = new JTabbedPane();
             tabs.addTab("Tracking (made-up data)", tab);
             root[0].add(tabs);
-            tab.refresh();
+            tab.view(false);
         });
         fake.asked.get(0).complete(madeUp());
         await(() -> tab.table.getRowCount() == 60, "sample rows");

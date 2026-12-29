@@ -502,6 +502,7 @@ try:
         analytics_query_item_history as _analytics_query_item_history,
     )
     from app.frontend.flipper_tabs_flipping_favorites import apply_flipping_favorites_overrides
+    from app.backend import chart_colours as _chart_colours
     from app.frontend.flipper_tabs_alerter_settings import apply_alerter_settings_overrides, set_runtime_flags as _set_alerter_settings_runtime_flags
     from app.frontend.flipper_tabs_analytics_dip import apply_analytics_dip_overrides, set_runtime_flags as _set_analytics_dip_runtime_flags
     from app.frontend.flipper_tab_slot_advisor import apply_slot_advisor_overrides, set_runtime_flags as _set_slot_advisor_runtime_flags
@@ -561,6 +562,7 @@ except Exception:
     _container_mod = importlib.import_module("flipper_container")
     apply_container_methods, docker_edition = _container_mod.apply_container_methods, _container_mod.docker_edition
     setup_runelite_dashboard = importlib.import_module("flipper_tab_runelite_dashboard").setup_runelite_dashboard
+    _chart_colours = importlib.import_module("chart_colours")
 
 def _remote_base_mode_from_config(cfg) -> str:
     """vps / local / custom for the desktop config (older configs only have a URL)."""
@@ -4242,8 +4244,11 @@ class UltimateFlipper:
         bar = tk.Frame(frame, bg=bg)
         bar.pack(fill="x", pady=(0, 4))
         tk.Label(bar, text="Price history", bg=bg, fg=fg, font=("Segoe UI", 10, "bold")).pack(side="left")
-        tk.Label(bar, text="High", bg=bg, fg="#ff5c7a", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(14, 3))
-        tk.Label(bar, text="Low", bg=bg, fg="#4da6ff", font=("Segoe UI", 9, "bold")).pack(side="left", padx=(0, 3))
+        _chart_colours.refresh_for(self)
+        high_label = tk.Label(bar, text="High", bg=bg, fg=_chart_colours.colour("sell"), font=("Segoe UI", 9, "bold"))
+        high_label.pack(side="left", padx=(14, 3))
+        low_label = tk.Label(bar, text="Low", bg=bg, fg=_chart_colours.colour("buy"), font=("Segoe UI", 9, "bold"))
+        low_label.pack(side="left", padx=(0, 3))
 
         canvas = tk.Canvas(frame, width=680, height=290, bg="#111827", highlightthickness=0)
         canvas.pack(fill="x")
@@ -4281,6 +4286,8 @@ class UltimateFlipper:
             result = state.get("result")
             if result and result[0] == seq:
                 state["result"] = None
+                high_label.config(fg=_chart_colours.colour("sell"))  # the account's colours may have arrived
+                low_label.config(fg=_chart_colours.colour("buy"))
                 self._draw_insight_series(canvas, status, result[1], result[2], muted=muted)
                 return
             if result and result[0] != seq:
@@ -4362,8 +4369,8 @@ class UltimateFlipper:
                 canvas.create_line(*flat, fill=color, width=2, smooth=True)
             return pts_xy
 
-        _line("avg_high", "#ff5c7a")
-        _line("avg_low", "#4da6ff")
+        _line("avg_high", _chart_colours.colour("sell"))
+        _line("avg_low", _chart_colours.colour("buy"))
 
         fmt = "%d %b %H:%M"
         canvas.create_text(pad_l, h - 6, text=time.strftime(fmt, time.localtime(x0)), anchor="w",

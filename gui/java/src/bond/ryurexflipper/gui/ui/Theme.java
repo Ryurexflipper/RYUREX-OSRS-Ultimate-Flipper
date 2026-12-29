@@ -13,8 +13,8 @@ import java.util.Objects;
 import javax.swing.UIManager;
 
 /**
- * The colours of the window: the app's own Dark and Light, or a theme of the website. Series colours were checked for
- * colour blindness on Dark and Light. In website themes, text that would be hard to read is moved towards white or black.
+ * The colours of the window: the app's own Dark and Light, or a theme of the website. The buy and sell colours are the
+ * ones all the apps share. In website themes, text that would be hard to read is moved towards white or black.
  */
 final class Theme {
     private static final double TEXT = 4.5, LINE = 3;
@@ -52,9 +52,9 @@ final class Theme {
     static Color chartText() { return text("chartAxis", 0x666666, 0x9c9c9c); }
     static Color grid() { return plain("chartGrid", 0xe7e7e7, 0x303030); }
     static Color axis() { return site == null ? pick(0xc2c2c2, 0x474747) : mix(of("chartGrid"), of("chartAxis"), 0.35); }
-    // Dark: the website's own chart colours. Light: darker versions, which stay readable on white.
-    static Color buy() { return line(pick(0x1f74cc, 0x62b0ff)); }
-    static Color sell() { return line(pick(0xa87400, 0xf7c948)); }
+    // Buy is green and sell red in every app. Light: darker shades, which stay readable on white.
+    static Color buy() { return line(pick(0x0a7d2c, 0x50fa7b)); }
+    static Color sell() { return line(pick(0xc62828, 0xff5555)); }
 
     /** A colour of the website for an indicator line, darkened or lightened where it would be hard to see. */
     static Color indicator(int rgb) {
@@ -67,7 +67,7 @@ final class Theme {
 
     /** This colour as text in the current theme. */
     static Color legible(Color color) {
-        return site == null ? color : readable(color, TEXT, grounds);
+        return site == null ? readable(color, TEXT, surface(), mix(surface(), ink(), 0.05)) : readable(color, TEXT, grounds);
     }
 
     /** Text on a filled label of this colour. */
@@ -151,7 +151,9 @@ final class Theme {
         site = wanted;
         if (wanted == null) {
             boolean dark = !choice.equals(Model.THEME_LIGHT);
-            setup(dark, Map.of("@accentColor", dark ? "#338ced" : "#257de0", "@background", dark ? "#191919" : "#ffffff"));
+            String wrong = dark ? "#f08080" : "#b42324";
+            setup(dark, Map.of("@accentColor", dark ? "#338ced" : "#257de0", "@background", dark ? "#191919" : "#ffffff",
+                    "Component.error.borderColor", wrong, "Component.error.focusedBorderColor", wrong));
         } else {
             grounds = new Color[] {of("bg"), of("panel"), of("panel2"), of("hoverBg"), of("input"), of("chartBg")};
             setup(contrast(of("bg"), Color.WHITE) > contrast(of("bg"), Color.BLACK), siteDefaults());
@@ -177,7 +179,10 @@ final class Theme {
         d.put("@menuBackground", hex(panel));
         d.put("@selectionBackground", hex(selected));
         d.put("@selectionForeground", hex(readable(ink(), TEXT, selected)));
+        d.put("Button.default.foreground", hex(onChosen(accent)));
         d.put("Component.borderColor", hex(of("border")));
+        d.put("Component.error.borderColor", hex(bad()));
+        d.put("Component.error.focusedBorderColor", hex(bad()));
         d.put("Button.borderColor", hex(of("border")));
         d.put("Button.hoverBackground", hex(hover));
         d.put("Button.selectedBackground", hex(selected));

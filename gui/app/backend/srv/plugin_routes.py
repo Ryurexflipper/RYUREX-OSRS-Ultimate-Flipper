@@ -18,6 +18,7 @@ Flip model (server side, so every client gets the same answer):
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import logging
 import os
@@ -525,10 +526,15 @@ def delete_alert(conn: sqlite3.Connection, item_id: int, *, now: Optional[int] =
     return True
 
 
-def save_slots(conn: sqlite3.Connection, payload: PluginSlotsPayload, *, now: Optional[int] = None) -> int:
+def save_slots(conn: sqlite3.Connection, payload: PluginSlotsPayload, *, now: Optional[int] = None,
+               observe: Optional[Callable[[sqlite3.Connection, PluginSlotsPayload, int], None]] = None) -> int:
     """Replace this account's slot picture with the one just sent (the plugin always sends all occupied slots)."""
     init_slot_table(conn)
     now = int(now or time.time())
+    if observe is not None:
+        # The observer compares the stored picture with the new one, so no other worker may write in between.
+        conn.execute("BEGIN IMMEDIATE")
+        observe(conn, payload, now)
     conn.execute("DELETE FROM plugin_slots WHERE account = ?", (payload.account,))
     kept = 0
     for sl in payload.slots:
@@ -558,6 +564,9 @@ SLOT_FEED_MAX_AGE_S = 6 * 3600
 class OpenItemRequest(BaseModel):
     item_id: int = Field(gt=0, le=1_000_000)
     name: str = Field(default="", max_length=120)
+    # only set when the item is opened from an alert: what went off, and when
+    note: str = Field(default="", max_length=300)
+    alert_at: int = Field(default=0, ge=0, le=100_000_000_000)
 
 
 def init_open_item_table(conn: sqlite3.Connection) -> None:
@@ -568,19 +577,32 @@ def init_open_item_table(conn: sqlite3.Connection) -> None:
             item_id    INTEGER NOT NULL,
             name       TEXT    NOT NULL DEFAULT '',
             created_at INTEGER NOT NULL,
-            taken      INTEGER NOT NULL DEFAULT 0
+            taken      INTEGER NOT NULL DEFAULT 0,
+            note       TEXT    NOT NULL DEFAULT '',
+            alert_at   INTEGER NOT NULL DEFAULT 0
         )
         """
     )
+    # tables made before alerts could be opened lack the last two columns
+    have = {str(row[1]) for row in conn.execute("PRAGMA table_info(plugin_open_item)")}
+    for column, spec in (("note", "TEXT NOT NULL DEFAULT ''"), ("alert_at", "INTEGER NOT NULL DEFAULT 0")):
+        if column not in have:
+            try:
+                conn.execute(f"ALTER TABLE plugin_open_item ADD COLUMN {column} {spec}")
+            except sqlite3.OperationalError as exc:  # another worker added it between the look and the change
+                if "duplicate column" not in str(exc).lower():
+                    raise
     conn.commit()
 
 
-def queue_open_item(conn: sqlite3.Connection, item_id: int, name: str = "", *, now: Optional[int] = None) -> int:
+def queue_open_item(conn: sqlite3.Connection, item_id: int, name: str = "", *, note: str = "", alert_at: int = 0,
+                    now: Optional[int] = None) -> int:
     """The desktop app asks the plugin to show an item. Only the newest request matters, so older ones are dropped."""
     init_open_item_table(conn)
     ts = int(now if now is not None else time.time())
     conn.execute("DELETE FROM plugin_open_item WHERE taken = 0 OR created_at < ?", (ts - 3600,))
-    cur = conn.execute("INSERT INTO plugin_open_item (item_id, name, created_at) VALUES (?, ?, ?)", (int(item_id), name, ts))
+    cur = conn.execute("INSERT INTO plugin_open_item (item_id, name, created_at, note, alert_at) VALUES (?, ?, ?, ?, ?)",
+                       (int(item_id), name, ts, note, int(alert_at)))
     conn.commit()
     return int(cur.lastrowid)
 
@@ -590,7 +612,7 @@ def take_open_item(conn: sqlite3.Connection, *, now: Optional[int] = None) -> Op
     init_open_item_table(conn)
     ts = int(now if now is not None else time.time())
     row = conn.execute(
-        "SELECT id, item_id, name FROM plugin_open_item WHERE taken = 0 AND created_at >= ? ORDER BY id DESC LIMIT 1",
+        "SELECT id, item_id, name, note, alert_at FROM plugin_open_item WHERE taken = 0 AND created_at >= ? ORDER BY id DESC LIMIT 1",
         (ts - OPEN_ITEM_TTL_S,),
     ).fetchone()
     if row is None:
@@ -600,7 +622,10 @@ def take_open_item(conn: sqlite3.Connection, *, now: Optional[int] = None) -> Op
     conn.commit()
     if cur.rowcount < 1:
         return None
-    return {"item_id": int(row[1]), "name": str(row[2] or "")}
+    item: Dict[str, Any] = {"item_id": int(row[1]), "name": str(row[2] or "")}
+    if row[3]:
+        item.update(note=str(row[3]), alert_at=int(row[4] or 0))
+    return item
 
 
 def slots_as_last_offers(conn: sqlite3.Connection, account: str = "") -> Dict[str, Any]:
@@ -2017,6 +2042,8 @@ def register(
     proven: Optional[Callable[[str], Dict[str, Any]]] = None,
     minute_points: Optional[Callable[[int, int], List[Any]]] = None,
     refresh_status: Optional[Callable[[], Dict[str, Any]]] = None,
+    slot_observer: Optional[Callable[[str, sqlite3.Connection, PluginSlotsPayload, int], None]] = None,
+    extra_routes: Optional[Callable[..., None]] = None,
 ) -> None:
     """Attach the plugin routes. ``require_access`` is the engine's strict key dependency."""
     if rate_limit is None and not os.environ.get("RYUREX_PLUGIN_ALLOW_UNLIMITED"):
@@ -2056,6 +2083,10 @@ def register(
         if not scope:
             raise HTTPException(status_code=403, detail="No user scope for this key")
         return scope
+
+    if extra_routes is not None:
+        # quiet access: the phone app calling these must not look like a running RuneLite plugin
+        extra_routes(app, access_quiet, _scope)
 
     if refresh_status is not None:
         @app.get("/api/v1/plugin/refresh-status")
@@ -2571,9 +2602,10 @@ def register(
         """The plugin's current Grand Exchange slots (display only, so the desktop slot advisor can read them)."""
         if _kill_switch():
             raise HTTPException(status_code=503, detail="Plugin sync paused by server")
-        db_path = user_db_path(_scope(api_ctx))
-        with sqlite3.connect(db_path, timeout=30.0) as conn:
-            return {"status": "ok", "slots": save_slots(conn, payload)}
+        scope = _scope(api_ctx)
+        observe = functools.partial(slot_observer, scope) if slot_observer is not None else None
+        with sqlite3.connect(user_db_path(scope), timeout=30.0) as conn:
+            return {"status": "ok", "slots": save_slots(conn, payload, observe=observe)}
 
     @app.get("/api/v1/plugin/slots")
     def plugin_slots_get(account: str = Query(default="", max_length=64), api_ctx: Dict[str, Any] = Depends(access)) -> Dict[str, Any]:
@@ -2588,7 +2620,7 @@ def register(
             raise HTTPException(status_code=503, detail="Plugin sync paused by server")
         name = payload.name or (name_lookup(payload.item_id) if name_lookup else "") or ""
         with sqlite3.connect(user_db_path(_scope(api_ctx)), timeout=30.0) as conn:
-            queue_open_item(conn, payload.item_id, name)
+            queue_open_item(conn, payload.item_id, name, note=payload.note.strip(), alert_at=payload.alert_at)
         return {"status": "ok", "queued": True}
 
     @app.get("/api/v1/plugin/open-item")

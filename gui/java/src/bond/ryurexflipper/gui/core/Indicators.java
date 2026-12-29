@@ -19,6 +19,7 @@ public final class Indicators {
     public enum Kind {
         AVERAGE("Average line", 0, "The middle of the buy and the sell price at each moment"),
         LIVE("Live price line", 0, "A dashed line midway between the buy and the sell price of this moment"),
+        VOLUME("Volume traded", 0, "Bars under the prices: how many items were sold and bought"),
         SUPERTREND("Adaptive supertrend", 0, "A line under the price while it rises and above it while it falls, wider when prices jump more"),
         TREND("Trend lines", 0, "The straight line that fits the buy prices best, and the one for the sell prices"),
         DONCHIAN("Donchian channels", 0, "The highest sell price and the lowest buy price of the last 20 points"),

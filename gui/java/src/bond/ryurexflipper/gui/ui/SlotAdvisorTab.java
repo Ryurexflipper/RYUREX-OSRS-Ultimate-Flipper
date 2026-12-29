@@ -87,7 +87,7 @@ final class SlotAdvisorTab extends JPanel {
             right.add(b);
         }
         for (AbstractButton b : new AbstractButton[] {fromPlugin, byHand, read, add, edit, remove}) {
-            b.setPreferredSize(new Dimension(b.getPreferredSize().width + 3, 32));
+            b.setPreferredSize(new Dimension(Scaling.unpx(b.getPreferredSize().width) + 3, 32));
         }
         read.addActionListener(e -> readPlugin());
         add.addActionListener(e -> edit(null));
@@ -164,7 +164,7 @@ final class SlotAdvisorTab extends JPanel {
         JLabel label = new JLabel(text) {
             @Override public Dimension getPreferredSize() {  // at 150% scaling a text can need a fraction more
                 Dimension d = super.getPreferredSize();
-                return new Dimension(d.width + 3, d.height);
+                return new Dimension(d.width + Scaling.px(3), d.height);
             }
         };
         label.setLabelFor(spinner);
@@ -472,7 +472,7 @@ final class SlotAdvisorTab extends JPanel {
     }
 
     /** Asks for one slot; a null row means a new one. */
-    private void edit(Advice row) {
+    void edit(Advice row) {
         PriceFeed.Market market = prices.market();
         if (market == null) {
             app.messages.post("The items are still loading. Try again in a moment.");
@@ -497,16 +497,16 @@ final class SlotAdvisorTab extends JPanel {
         state.addActionListener(e -> done.setEnabled(state.getSelectedIndex() < 2));
         done.setEnabled(state.getSelectedIndex() < 2);
         JLabel problem = new JLabel(" ");
-        JPanel panel = new JPanel(new GridLayout(0, 1, 0, 4));
+        String range = "Fill in a price and a quantity, from 1 to 2,147,483,647.";
+        Form panel = new Form(range);
         Object[] parts = {"Slot", slot, "Item", search, "Status", state, "Your price each (gp, or 500k / 1.5m)", price,
             "Quantity", total, "Filled so far", done};
         for (int i = 0; i < parts.length; i += 2) {
-            JLabel label = new JLabel((String) parts[i]);
-            label.setLabelFor((JComponent) parts[i + 1]);
-            panel.add(label);
-            panel.add((JComponent) parts[i + 1]);
+            panel.field((String) parts[i], (JComponent) parts[i + 1]);
         }
-        panel.add(problem);
+        problem.setForeground(Theme.bad());
+        panel.line(problem);
+        Scaling.apply(panel);
         while (JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(this), panel, old == null ? "Add slot" : "Edit slot",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             Item item = old != null && search.getText().trim().equals(old.name()) ? new Item(old.id(), old.name()) : search.exact();
@@ -525,7 +525,7 @@ final class SlotAdvisorTab extends JPanel {
             }
             filled = filled == null ? Long.valueOf(0) : filled;
             if (each == null || each < 1 || each > Integer.MAX_VALUE || quantity == null || quantity < 1 || quantity > Integer.MAX_VALUE) {
-                problem.setText("Fill in a price and a quantity, from 1 to 2,147,483,647.");
+                problem.setText(range);
                 continue;
             }
             if (filled > quantity) {

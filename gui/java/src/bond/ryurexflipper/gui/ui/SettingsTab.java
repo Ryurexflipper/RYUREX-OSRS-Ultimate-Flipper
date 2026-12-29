@@ -50,6 +50,9 @@ final class SettingsTab extends JPanel implements Scrollable {
     private final JComboBox<String> theme = new JComboBox<>(THEMES.keySet().toArray(new String[0]));
     private final JButton syncTheme = new JButton("Sync now");
     private final JTextArea themeState = text("");
+    /** 0: follows the window. */
+    private final JComboBox<Integer> size = new JComboBox<>(sizes());
+    private final JLabel sizeState = new JLabel();
     private boolean syncing;
     private final JSpinner interval = new JSpinner(new SpinnerNumberModel(60, 30, 3600, 10));
     private final JButton importButton = new JButton("Import from the Python app");
@@ -94,6 +97,20 @@ final class SettingsTab extends JPanel implements Scrollable {
         line(heading("Appearance"), 0);
         line(flow(new JLabel("Theme"), theme, syncTheme), 0);
         line(themeState, 2);
+        size.setMaximumRowCount(size.getItemCount());
+        size.setRenderer(new DefaultListCellRenderer() {
+            @Override public java.awt.Component getListCellRendererComponent(JList<?> l, Object value, int i, boolean sel, boolean focus) {
+                String name = value instanceof Integer n && n > 0 ? n + "%" : "Automatic (follows the window)";
+                return super.getListCellRendererComponent(l, name, i, sel, focus);
+            }
+        });
+        size.addActionListener(e -> {
+            if (!syncing) {
+                app.update(d -> d.uiScale = (Integer) size.getSelectedItem());
+                app.rescale();
+            }
+        });
+        line(flow(new JLabel("Size of text and controls"), size, sizeState), 4);
 
         interval.addChangeListener(e -> {
             app.update(d -> d.refreshSeconds = ((Number) interval.getValue()).intValue());
@@ -275,7 +292,24 @@ final class SettingsTab extends JPanel implements Scrollable {
         });
     }
 
+    private static Integer[] sizes() {
+        List<Integer> all = new java.util.ArrayList<>(Model.UI_SCALES);
+        all.add(0, 0);
+        return all.toArray(new Integer[0]);
+    }
+
+    /** choice: as in the settings; percent: what is on screen. */
+    void showSize(int choice, int percent) {
+        boolean before = syncing;
+        syncing = true;
+        size.setSelectedItem(choice);
+        syncing = before;
+        sizeState.setText(choice == 0 ? "now " + percent + "%"
+                : percent < choice ? "limited to " + percent + "% so that everything fits" : "");
+    }
+
     void sync() {
+        showSize(app.settings().uiScale(), Scaling.percent());
         showThemeState();
         interval.setValue(Math.max(30, Math.min(3600, app.settings().refreshSeconds())));
         refresh();

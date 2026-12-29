@@ -24,7 +24,7 @@ final class IndicatorPopup {
     private static final Kind[][] GROUPS = {
         {Kind.AVERAGE, Kind.LIVE, Kind.SUPERTREND, Kind.TREND, Kind.DONCHIAN},
         {Kind.SMA, Kind.EMA, Kind.BOLLINGER, Kind.VWAP, Kind.SUPPORT},
-        {Kind.RSI, Kind.SPREAD, Kind.NET_MARGIN}};
+        {Kind.VOLUME, Kind.RSI, Kind.SPREAD, Kind.NET_MARGIN}};
     private static final String[] TITLES = {"On the chart", "Indicators", "Below the prices"};
     private static long closedAt;
 
@@ -49,6 +49,7 @@ final class IndicatorPopup {
                 popup.dispose();
             }
         });
+        Scaling.apply(content);
         popup.pack();
         java.awt.PointerInfo pointer = java.awt.MouseInfo.getPointerInfo();
         Point at = pointer == null ? near.getLocationOnScreen() : pointer.getLocation();
@@ -74,8 +75,13 @@ final class IndicatorPopup {
                 add(rows, y++, style, kind, again);
             }
         }
+        JCheckBox whole = new JCheckBox("Show price spikes in full", style.wholeSpikes());
+        whole.setToolTipText("Off: a rare extreme price gets an arrow at the edge, so that it does not flatten the rest of the line");
+        whole.addActionListener(e -> style.wholeSpikes(whole.isSelected()));
+        rows.add(whole, new GridBagConstraints(0, y, 2, 1, 1, 0, GridBagConstraints.WEST, GridBagConstraints.NONE,
+                new Insets(8, 0, 0, 0), 0, 0));
         JButton reset = new JButton("Reset");
-        reset.setToolTipText("Only the average and the live price line, with the usual periods");
+        reset.setToolTipText("Only the average, the live price line and the volume, with the usual periods");
         reset.addActionListener(e -> {
             style.resetIndicators();
             again.forEach(Runnable::run);

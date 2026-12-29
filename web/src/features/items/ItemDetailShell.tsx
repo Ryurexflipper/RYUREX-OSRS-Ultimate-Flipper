@@ -1095,7 +1095,7 @@ export function ItemDetailShell({ initialName, initialTf }: { initialName: strin
                   </button>
                 </div>
 
-                <p className="mb-3 text-xs text-muted">Lines, volume bars and indicators are switched in the <b className="text-rytext">Indicators</b> menu above the chart. Colours are saved with this chart (this item and timeframe) unless you pick <b className="text-rytext">All charts</b>, which sets the defaults every chart falls back to.</p>
+                <p className="mb-3 text-xs text-muted">Lines, volume bars and indicators are switched in the <b className="text-rytext">Indicators</b> menu above the chart. Colours are saved with this chart (this item and timeframe) unless you pick <b className="text-rytext">All charts</b>, which sets the defaults every chart falls back to. When you are signed in, the <b className="text-rytext">All charts</b> colours are shared with your other Ryurex apps.</p>
 
                 <label className="mb-3 flex items-center gap-2 rounded-lg border border-border bg-panel2 px-3 py-2 text-xs text-rytext">
                   <input type="checkbox" checked={display.gameUpdates} onChange={(event) => setDisplay({ gameUpdates: event.target.checked })} aria-label="Game updates" />

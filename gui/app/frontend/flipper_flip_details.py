@@ -11,8 +11,12 @@ from PIL import Image, ImageDraw, ImageTk
 
 from flipper_utils import humanize_time, safe_int
 
+try:
+    from app.backend import chart_colours
+except ImportError:  # flat layout (the frozen app puts the backend folder on the path)
+    import chart_colours  # type: ignore
+
 RANGES = (("1 day", "5m"), ("2 weeks", "1h"), ("3 months", "6h"), ("1 year", "24h"))
-SELL_COLOR, BUY_COLOR = "#e76624", "#338ced"  # tell-apart checked for colour blindness on the dark background
 VOLUME_COLOR, GRID_COLOR = "#47536b", "#2a3244"
 _SCALE = 3  # lines are drawn three times too large and scaled down, which gives them smooth edges
 
@@ -128,7 +132,8 @@ class PriceChart(tk.Canvas):
             top = volume_bottom - volume / top_volume * volume_height
             if volume and show_volume:
                 pen.rectangle([x * _SCALE, top * _SCALE, (x + bar) * _SCALE, volume_bottom * _SCALE], fill=VOLUME_COLOR)
-        for side, color in ((1, SELL_COLOR), (2, BUY_COLOR)):
+        sell_color, buy_color = chart_colours.colour("sell"), chart_colours.colour("buy")
+        for side, color in ((1, sell_color), (2, buy_color)):
             line = [(self._x(p[0]) * _SCALE, self._y(p[side]) * _SCALE) for p in self._points if p[side]]
             if len(line) > 1:
                 pen.line(line, fill=color, width=2 * _SCALE, joint="curve")
@@ -142,7 +147,7 @@ class PriceChart(tk.Canvas):
         if show_volume:
             self._text(self.LEFT, volume_bottom - volume_height - 9, f"Volume traded, highest {short_gp(top_volume)}", "w")
         x = float(self.LEFT)
-        for name, color in (("Sell side (high)", SELL_COLOR), ("Buy side (low)", BUY_COLOR)):
+        for name, color in (("Sell side (high)", sell_color), ("Buy side (low)", buy_color)):
             self.create_line(x, 11, x + 16, 11, fill=color, width=2)
             label = self._text(x + 21, 11, name, "w", self._ink)
             x = self.bbox(label)[2] + 14
@@ -159,7 +164,7 @@ class PriceChart(tk.Canvas):
         when, high, low, volume = min(self._points, key=lambda p: abs(self._x(p[0]) - mouse_x))
         x = self._x(when)
         self.create_line(x, self.TOP, x, self._volume_bottom, fill=self._muted, tags="hover")
-        for price, color in ((high, SELL_COLOR), (low, BUY_COLOR)):
+        for price, color in ((high, chart_colours.colour("sell")), (low, chart_colours.colour("buy"))):
             if price:
                 y = self._y(price)
                 self.create_oval(x - 5, y - 5, x + 5, y + 5, fill=color, outline=self._bg, width=2, tags="hover")

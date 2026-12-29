@@ -199,7 +199,7 @@ public final class History {
     }
 
     public List<Point> minutes(World world, int itemId) throws IOException {
-        return server(world, itemId, 1);
+        return withVolumes(world, itemId, server(world, itemId, 1));
     }
 
     /** The last 7 days in 15-minute steps, from the server's 1-minute prices or else from the wiki. */
@@ -214,7 +214,7 @@ public final class History {
 
     private Saved stepped(World world, int itemId, int days, long seconds, String why) throws IOException {
         try {
-            List<Point> points = resample(server(world, itemId, days), seconds);
+            List<Point> points = resample(withVolumes(world, itemId, server(world, itemId, days)), seconds);
             if (points.size() >= 2) {
                 return new Saved(points, "");
             }
@@ -224,6 +224,27 @@ public final class History {
         }
         return new Saved(resample(wiki.get(world, itemId, "5m"), seconds),
                 why + ", so this shows the wiki's shorter history.");
+    }
+
+    /** The server's prices have no volumes. The wiki has them per 5 minutes for the last 30 hours, before that per hour. */
+    private List<Point> withVolumes(World world, int itemId, List<Point> points) {
+        if (points.isEmpty()) {
+            return points;
+        }
+        List<Volumes.Source> sources = new ArrayList<>();
+        Object[][] steps = {{"5m", 300L}, {"1h", 3600L}, {"6h", SIX_HOURS}};
+        for (Object[] step : steps) {
+            try {
+                List<Point> part = wiki.get(world, itemId, (String) step[0]);
+                sources.add(new Volumes.Source(part, (Long) step[1]));
+                if (!part.isEmpty() && part.get(0).time() <= points.get(0).time()) {
+                    break;  // far enough back
+                }
+            } catch (IOException e) {  // the prices are worth showing without
+                Log.error("Could not load the volumes per " + step[0], e);
+            }
+        }
+        return Volumes.spread(points, sources);
     }
 
     /** The server's 1-minute prices; days 0 is everything it has. */
@@ -276,7 +297,7 @@ public final class History {
         List<Point> live = attempt("server prices", missing, () -> server(world, itemId, 0));
         List<Point> six = attempt("3 months of wiki history", missing, () -> wiki.get(world, itemId, "6h"));
         List<Point> daily = attempt("a year of wiki history", missing, () -> wiki.get(world, itemId, "24h"));
-        List<Point> points = reduce(merge(saved, live, six, daily), MAX_POINTS);
+        List<Point> points = reduce(Volumes.perPeriod(merge(saved, live, six, daily), new Volumes.Source(daily, DAY)), MAX_POINTS);
 
         List<String> included = new ArrayList<>();
         if (!live.isEmpty()) {

@@ -4,6 +4,7 @@ import bond.ryurexflipper.gui.core.Model.Flip;
 import bond.ryurexflipper.gui.core.Model.Item;
 import com.formdev.flatlaf.FlatClientProperties;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -65,8 +66,10 @@ final class ItemPanel extends JPanel implements Scrollable {
         JPanel tiles = new JPanel(new GridLayout(2, 3, 6, 6));
         String[] titles = {"Buy at", "Sell at", "Profit each", "Est. profit", "ROI", "Buy limit"};
         for (int i = 0; i < titles.length; i++) {
-            JLabel title = new JLabel(titles[i]);
-            title.putClientProperty(FlatClientProperties.STYLE, "foreground: $Label.disabledForeground; font: -1");
+            JLabel title = new JLabel(titles[i]) {  // the grey of switched off controls is too light on the box
+                @Override public Color getForeground() { return Theme.muted(); }
+            };
+            title.putClientProperty(FlatClientProperties.STYLE, "font: -1");
             facts[i] = new JLabel("-");
             facts[i].putClientProperty(FlatClientProperties.STYLE, "font: bold +2");
             for (JLabel label : new JLabel[] {title, facts[i]}) {
@@ -101,7 +104,11 @@ final class ItemPanel extends JPanel implements Scrollable {
 
     /** Takes the chart under the facts, where it fills the height that is left; false: it has gone back. */
     void holdChart(boolean here) {
-        graph.setPreferredSize(here ? new Dimension(50, SIDE_HEIGHT) : null);
+        if (here) {
+            Scaling.preferred(graph, 50, SIDE_HEIGHT);
+        } else {
+            graph.setPreferredSize(null);
+        }
         if (here) {
             add(graph);
         }

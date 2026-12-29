@@ -121,6 +121,14 @@ public final class SuggestedSlotsTests {
         int out = java.util.stream.IntStream.rangeClosed(1, 9).filter(i -> !ids(nine).contains(i)).findFirst().orElse(0);
         check(ids(SuggestedSlots.pick(market(many(9)), FILTERS, options(20_000_000), Set.of(), Set.of(), Set.of(out), NOW)).contains(out),
                 "what is on screen stays when others are hardly better");
+        List<Row> better = many(12);
+        better.add(Row.good(99, 1000).volume(2400, 2400));
+        check(!ids(pick(better, options(20_000_000))).contains(99), "the weak one is not picked by itself");
+        Result kept = SuggestedSlots.pick(market(better), FILTERS, options(20_000_000), Set.of(), Set.of(), Set.of(99), NOW);
+        check(ids(kept).contains(99) && kept.picks().size() == 8 && kept.spent() <= 20_000_000, "on screen it stays, however good the others are");
+        check(!ids(SuggestedSlots.pick(market(better), FILTERS, options(20_000_000), Set.of(), Set.of(99), Set.of(99), NOW)).contains(99), "skipping still frees its slot");
+        better.set(12, better.get(12).old(2 * 3600));
+        check(!ids(SuggestedSlots.pick(market(better), FILTERS, options(20_000_000), Set.of(), Set.of(), Set.of(99), NOW)).contains(99), "no longer good enough: it makes way");
         List<Row> two = List.of(Row.good(1, 1000), Row.good(2, 1000).live(1000, 1105));
         Result held = SuggestedSlots.pick(market(two), FILTERS, options(2000), Set.of(), Set.of(), Set.of(1), NOW);
         check(held.picks().isEmpty() && held.shortage().contains("do not fit"), "a bank per slot too small for one unit");
@@ -162,11 +170,28 @@ public final class SuggestedSlotsTests {
         check(none.picks().isEmpty() && none.spent() == 0 && none.shortage().contains("No item passes"), "empty market");
     }
 
+    private static void saved() throws IOException {
+        java.nio.file.Path folder = java.nio.file.Files.createTempDirectory("slot-choices");
+        check(SlotChoices.load(folder).equals(SlotChoices.USUAL), "no file: the usual");
+        for (Risk risk : Risk.values()) {
+            for (int hours : SlotChoices.HOURS) {
+                SlotChoices picked = new SlotChoices(2_147_483_648L, hours, risk != Risk.BOLD, risk);
+                SlotChoices.save(folder, picked);
+                check(SlotChoices.load(folder).equals(picked), "saved and read back: " + picked);
+            }
+        }
+        java.nio.file.Files.writeString(folder.resolve("suggested-slots.json"), "{\"bank\": -5, \"hours\": 7, \"risk\": \"WILD\"}");
+        check(SlotChoices.load(folder).equals(SlotChoices.USUAL), "values that cannot be picked: the usual");
+        java.nio.file.Files.writeString(folder.resolve("suggested-slots.json"), "{oops");
+        check(SlotChoices.load(folder).equals(SlotChoices.USUAL), "a damaged file: the usual");
+    }
+
     public static void main(String[] args) throws IOException {
         time();
         choice();
         bar();
         other();
+        saved();
         System.out.println(checks + " checks, " + failed + " failed");
         if (failed > 0) {
             System.exit(1);

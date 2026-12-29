@@ -1,5 +1,6 @@
 import type { World } from "@/lib/world";
 import { apiFetch, getStoredApiKey } from "@/lib/api/client";
+import { LOGIN_CHANGED_EVENT } from "@/lib/loginChanged";
 import { isLiveSite } from "@/lib/siteMode";
 import { DashboardDataSchema, type DashboardData } from "@/lib/schemas/dashboard";
 import { ConfigResponseSchema, type AppConfig } from "@/lib/schemas/config";
@@ -59,6 +60,8 @@ export type SyncedWebConfigPayload = {
   account_settings?: Record<string, unknown>;
   theme_settings?: Record<string, unknown>;
   intelligence_state?: IntelligenceStatePayload;
+  /** Merged per key on the server: a colour sets it, null removes it. */
+  chart_colors?: Record<string, string | null>;
 };
 
 export type RemoteFavoritesPayload = {
@@ -174,6 +177,7 @@ export function setStoredSessionToken(token: string): void {
   try {
     if (token) {
       window.localStorage?.setItem(SESSION_TOKEN_KEY, token);
+      window.dispatchEvent(new Event(LOGIN_CHANGED_EVENT));
     } else {
       window.localStorage?.removeItem(SESSION_TOKEN_KEY);
     }

@@ -51,7 +51,9 @@ final class FiltersDialog {
         tax = new JCheckBox("Subtract Grand Exchange tax", f.useTax());
         put(panel, 0, 8, new JLabel("Aggressiveness"));
         put(panel, 1, 8, aggressiveness);
-        put(panel, 1, 9, tax);
+        GridBagConstraints two = at(1, 9);  // or it would make the Minimum fields wider than the others
+        two.gridwidth = 2;
+        panel.add(tax, two);
         JButton clear = new JButton("Clear limits");
         clear.addActionListener(e -> fields.forEach(x -> x.setText("")));
         put(panel, 0, 9, clear);
@@ -73,13 +75,15 @@ final class FiltersDialog {
         showAll.addActionListener(e -> boxes.forEach(box -> box.setSelected(true)));
         JPanel side = new JPanel(new BorderLayout(0, 8));
         side.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0),
-                BorderFactory.createTitledBorder("Columns")));
+                BorderFactory.createCompoundBorder(BorderFactory.createTitledBorder("Columns"),
+                        BorderFactory.createEmptyBorder(4, 6, 6, 6))));
         side.add(ticks, BorderLayout.NORTH);
         JPanel under = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         under.add(showAll);
         side.add(under, BorderLayout.SOUTH);
         GridBagConstraints beside = at(3, 0);
         beside.gridheight = 11;
+        beside.fill = GridBagConstraints.BOTH;
         panel.add(side, beside);
         before = hidden();
     }
@@ -108,6 +112,7 @@ final class FiltersDialog {
             }
         }
         if (!good) {
+            problem.setForeground(Theme.bad());
             problem.setText("The marked fields are not a number.");
             return null;
         }
@@ -121,6 +126,7 @@ final class FiltersDialog {
     /** The new limits and columns, or null when cancelled. */
     static Choice show(Component parent, Filters f, List<String> columns, List<String> shown) {
         FiltersDialog dialog = new FiltersDialog(f, columns, shown);
+        Scaling.apply(dialog.panel);
         while (JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(parent), dialog.panel, "Filters",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             Choice choice = dialog.choice();

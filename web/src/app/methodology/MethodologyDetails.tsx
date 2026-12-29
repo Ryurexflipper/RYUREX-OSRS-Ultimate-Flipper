@@ -110,7 +110,7 @@ export function MethodologyDetails() {
           either side is left blank rather than guessed.
         </p>
         <Terms>
-          <Term name="Line view">a blue buy line, a yellow sell line and a thin green mid line. The gap between buy and sell is the spread you flip into.</Term>
+          <Term name="Line view">a green buy line, a red sell line and a thin blue mid line (default colours; Chart Settings changes them). The gap between buy and sell is the spread you flip into.</Term>
           <Term name="Candles">the construction above, one candle per bucket.</Term>
           <Term name="Heikin Ashi">the same candles smoothed to cut noise: close = (open + high + low + close) / 4; open = the average of the previous smoothed open and close; high and low stretch to include both. Good for judging direction, not for exact prices.</Term>
           <Term name="Live line">the current live mid price from the latest feed, so you can see where the market is right now against the last finished bucket.</Term>

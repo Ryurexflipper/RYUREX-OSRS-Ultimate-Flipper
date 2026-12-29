@@ -38,6 +38,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SortOrder;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
+import javax.swing.plaf.basic.BasicHTML;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableCellRenderer;
@@ -228,7 +229,7 @@ final class DataTable<T> extends JTable {
         int edge = 0;
         for (int i = 0; i < getColumnCount() - 1; i++) {
             edge += getColumnModel().getColumn(i).getWidth();
-            if (Math.abs(x - edge) <= GRIP) {
+            if (Math.abs(x - edge) <= Scaling.px(GRIP)) {
                 return i;
             }
         }
@@ -275,8 +276,9 @@ final class DataTable<T> extends JTable {
             if (left < 0 || widths.length != getColumnCount()) {
                 return;
             }
-            int by = Math.max(Math.min(0, NARROWEST - widths[left]),
-                    Math.min(e.getX() - from, Math.max(0, widths[left + 1] - NARROWEST)));
+            int narrowest = Scaling.px(NARROWEST);
+            int by = Math.max(Math.min(0, narrowest - widths[left]),
+                    Math.min(e.getX() - from, Math.max(0, widths[left + 1] - narrowest)));
             if (by == 0 && !moved) {
                 return;
             }
@@ -323,8 +325,10 @@ final class DataTable<T> extends JTable {
             private void popup(MouseEvent e) {
                 int row = rowAtPoint(e.getPoint());
                 if (e.isPopupTrigger() && row >= 0) {
-                    setRowSelectionInterval(row, row);
-                    menu.apply(selected()).show(DataTable.this, e.getX(), e.getY());
+                    if (!isRowSelected(row)) {
+                        setRowSelectionInterval(row, row);
+                    }
+                    menu.apply(model.rows.get(convertRowIndexToModel(row))).show(DataTable.this, e.getX(), e.getY());
                 }
             }
         });
@@ -333,7 +337,7 @@ final class DataTable<T> extends JTable {
     private void showMenu() {
         if (menu != null && selected() != null) {
             Rectangle cell = getCellRect(getSelectedRow(), 0, true);
-            Point at = new Point(cell.x + 20, cell.y + cell.height);
+            Point at = new Point(cell.x + Scaling.px(20), cell.y + cell.height);
             menu.apply(selected()).show(this, at.x, at.y);
         }
     }
@@ -382,7 +386,7 @@ final class DataTable<T> extends JTable {
     }
 
     void setRows(List<T> rows, boolean newPrices) {
-        T selected = selected();
+        List<Object> chosen = selectedRows().stream().map(key).toList();
         if (newPrices) {
             noteChanges(rows);
         }
@@ -391,8 +395,11 @@ final class DataTable<T> extends JTable {
             model.rows = List.copyOf(rows);
             measure();
             model.fireTableDataChanged();
-            if (selected != null) {
-                select(key.apply(selected));
+            for (Object id : chosen) {
+                int view = viewOf(id);
+                if (view >= 0) {
+                    addRowSelectionInterval(view, view);
+                }
             }
         } finally {
             updating = false;
@@ -428,14 +435,43 @@ final class DataTable<T> extends JTable {
     boolean isUpdating() { return updating; }
 
     boolean select(Object id) {
+        int view = viewOf(id);
+        if (view >= 0) {
+            setRowSelectionInterval(view, view);
+        }
+        return view >= 0;
+    }
+
+    private int viewOf(Object id) {
         for (int i = 0; i < model.rows.size(); i++) {
             if (Objects.equals(key.apply(model.rows.get(i)), id)) {
-                int view = convertRowIndexToView(i);
-                setRowSelectionInterval(view, view);
-                return true;
+                return convertRowIndexToView(i);
             }
         }
-        return false;
+        return -1;
+    }
+
+    /** Ctrl and Shift pick several rows. */
+    void multiSelect() { setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION); }
+
+    /** The selected rows in the order on screen. */
+    List<T> selectedRows() {
+        List<T> rows = new ArrayList<>();
+        for (int row : getSelectedRows()) {
+            if (row < getRowCount()) {
+                rows.add(model.rows.get(convertRowIndexToModel(row)));
+            }
+        }
+        return rows;
+    }
+
+    /** For a tooltip: a text that would be read as HTML is shown as it is written. */
+    static String plain(String text) {
+        return text != null && BasicHTML.isHTMLString(text) ? "<html>" + escape(text) : text;
+    }
+
+    static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     T selected() {
@@ -499,19 +535,19 @@ final class DataTable<T> extends JTable {
         String[] title = lines(d == Density.FULL ? column.title : column.shortTitle, fm);
         int header = Math.max(fm.stringWidth(title[0]), fm.stringWidth(title[1]));
         int text = column.kind == Kind.TEXT ? 0 : fm.stringWidth(widest[c][d.ordinal()]);
-        int badge = column.kind == Kind.QUALITY ? new Grade("A").getIconWidth() + (d == Density.TIGHT ? 0 : 6) : 0;
-        return Math.max(header, text + badge) + 2 * padding + 3;  // 3: spacing between cells and rounding at 150% scaling
+        int badge = column.kind == Kind.QUALITY ? new Grade("A").getIconWidth() + (d == Density.TIGHT ? 0 : Scaling.px(6)) : 0;
+        return Math.max(header, text + badge) + 2 * padding + Scaling.px(3);  // 3: spacing between cells and rounding at 150% scaling
     }
 
     /** The room an item name should keep before other columns are shortened or, at the end, itself. */
     private int nameRoom(Density d, Column<T> column) {
-        return (d == Density.FULL ? column.width : d == Density.SHORT ? 130 : 72) + iconRoom(d, column);
+        return Scaling.px(d == Density.FULL ? column.width : d == Density.SHORT ? 130 : 72) + iconRoom(d, column);
     }
 
     private static int iconSize(Density d) { return d == Density.TIGHT ? 16 : 22; }
 
     private static int iconRoom(Density d, Column<?> column) {
-        return column.icon == null ? 0 : iconSize(d) + (d == Density.TIGHT ? 4 : 8);
+        return column.icon == null ? 0 : Scaling.px(iconSize(d)) + Scaling.px(d == Density.TIGHT ? 4 : 8);
     }
 
     @Override public void doLayout() {
@@ -533,7 +569,7 @@ final class DataTable<T> extends JTable {
             Density.TIGHT, Density.TIGHT};
         int total = 0;
         for (int step = 0; step < steps.length; step++) {
-            padding = paddings[step];
+            padding = Scaling.px(paddings[step]);
             smaller = sizes[step];
             total = 0;
             for (int i = 0; i < count; i++) {
@@ -607,20 +643,21 @@ final class DataTable<T> extends JTable {
         for (int i = 0; i < count; i++) {
             Double s = shares.get(columns.get(at[i]).title);
             // no room left for the known ones: then all are scaled together
-            exact[i] = s == null ? widths[i] : rest < known * NARROWEST ? s * room : rest * s / share;
+            exact[i] = s == null ? widths[i] : rest < known * Scaling.px(NARROWEST) ? s * room : rest * s / share;
             total += exact[i];
         }
         double short_ = 0, spare = 0;
+        int floor = Scaling.px(FLOOR);
         for (int i = 0; i < count; i++) {
             exact[i] *= room / total;
-            short_ += Math.max(0, FLOOR - exact[i]);
-            spare += Math.max(0, exact[i] - FLOOR);
+            short_ += Math.max(0, floor - exact[i]);
+            spare += Math.max(0, exact[i] - floor);
         }
         double sum = 0;
         int used = 0;
         for (int i = 0; i < count; i++) {
             if (short_ > 0 && spare > short_) {
-                exact[i] = exact[i] < FLOOR ? FLOOR : exact[i] - short_ * (exact[i] - FLOOR) / spare;
+                exact[i] = exact[i] < floor ? floor : exact[i] - short_ * (exact[i] - floor) / spare;
             }
             sum += exact[i];
             int until = (int) Math.round(sum);
@@ -634,7 +671,7 @@ final class DataTable<T> extends JTable {
     private void fit(int c, int width) {
         Column<T> column = columns.get(c);
         for (Density d : Density.values()) {
-            for (int p : new int[] {padding, Math.min(padding, 4)}) {
+            for (int p : new int[] {padding, Math.min(padding, Scaling.px(4))}) {
                 int wanted = need(c, d, p);
                 if (column.kind == Kind.TEXT) {
                     wanted = Math.max(wanted, nameRoom(d, column));
@@ -647,7 +684,7 @@ final class DataTable<T> extends JTable {
             }
         }
         density[c] = Density.TIGHT;
-        pad[c] = Math.min(padding, 2);
+        pad[c] = Math.min(padding, Scaling.px(2));
     }
 
     /** A title over at most two lines, broken where the longest line is shortest. */
@@ -676,8 +713,8 @@ final class DataTable<T> extends JTable {
                 boolean broken = !parts[1].isEmpty() && fm.stringWidth(title) > getColumnModel().getColumn(col).getWidth() - 2 * padding;
                 label.setText(broken ? "<html><div align=center>" + parts[0] + "<br>" + parts[1] + "</div></html>" : title);
                 label.setHorizontalAlignment(SwingConstants.CENTER);  // also above text, whose cells stay left
-                label.setBorder(BorderFactory.createEmptyBorder(8, padding, 4, padding));
-                label.setPreferredSize(new Dimension(10, 2 * getFontMetrics(getFont()).getHeight() + 14));
+                label.setBorder(BorderFactory.createEmptyBorder(Scaling.px(8), padding, Scaling.px(4), padding));
+                label.setPreferredSize(new Dimension(10, 2 * getFontMetrics(getFont()).getHeight() + Scaling.px(14)));
                 label.setToolTipText(column.title);
             }
             return c;
@@ -692,7 +729,7 @@ final class DataTable<T> extends JTable {
             g.setColor(Theme.muted());
             g.setFont(getFont());
             Rectangle seen = getVisibleRect();
-            g.drawString(emptyText, seen.x + Math.max(8, (seen.width - g.getFontMetrics().stringWidth(emptyText)) / 2), seen.y + 40);
+            g.drawString(emptyText, seen.x + Math.max(Scaling.px(8), (seen.width - g.getFontMetrics().stringWidth(emptyText)) / 2), seen.y + Scaling.px(40));
             g.dispose();
         }
     }
@@ -713,18 +750,18 @@ final class DataTable<T> extends JTable {
             setToolTipText(null);
             if (column.icon != null) {
                 setIcon(ItemIcons.icon(column.icon.applyAsInt(record), iconSize(density[c])));
-                setIconTextGap(iconRoom(density[c], column) - iconSize(density[c]));
+                setIconTextGap(iconRoom(density[c], column) - Scaling.px(iconSize(density[c])));
             }
             if (column.kind == Kind.QUALITY) {  // the text is "A  71": the grade goes in the box
                 String[] parts = full.split("\\s+", 2);
                 setIcon(new Grade(parts[0]));
-                setIconTextGap(density[c] == Density.TIGHT ? 0 : 6);
+                setIconTextGap(density[c] == Density.TIGHT ? 0 : Scaling.px(6));
                 text = density[c] == Density.TIGHT || parts.length < 2 ? "" : parts[1];
                 setToolTipText("Quality " + parts[0] + (parts.length < 2 ? "" : ", " + parts[1] + " out of 100"));
             } else if (!text.equals(full)
                     || getFontMetrics(getFont()).stringWidth(full) > getColumnModel().getColumn(col).getWidth() - 2 * padding
                             - iconRoom(density[c], column)) {
-                setToolTipText(full);
+                setToolTipText(plain(full));
             }
             if (tips.containsKey(column.title)) {
                 setToolTipText(tips.get(column.title).apply(record));

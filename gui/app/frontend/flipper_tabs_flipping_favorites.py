@@ -31,6 +31,11 @@ from flipper_utils import (
     safe_int,
 )
 
+try:
+    from app.backend import chart_colours
+except ImportError:  # flat layout (the frozen app puts the backend folder on the path)
+    import chart_colours  # type: ignore
+
 
 FLIP_RESULTS_FIXED_N = 500
 DATA_AGE_CHOICES = ("1m", "10m", "30m", "1hr", "4hr", "12hr", "1d", "1w", "1mo", "3mo", "6mo", "1y")
@@ -229,6 +234,7 @@ def _add_flip_to_favorites(self, row: Dict[str, Any]) -> None:
         self.add_to_favorites(row["id"], row["name"])
 
 def _load_price_history(self, item_id: int, step: str, on_done, on_error) -> None:
+    chart_colours.refresh_for(self)
     path = f"timeseries?id={int(item_id)}&timestep={step}"
     _background_refresh(self, "PriceHistory").start(
         lambda: _cached_prices(path, "RYUREXUltimateFlipper - Ryurex"), on_done, on_error)

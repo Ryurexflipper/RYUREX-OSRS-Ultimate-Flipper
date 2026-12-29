@@ -125,7 +125,7 @@ final class DrawingLayer {
             board.keep();
         } else if (drawing) {
             stretch(at);
-            if (tool == Tool.LEVEL || at.distance(pressed) >= CLICK) {
+            if (tool == Tool.LEVEL || at.distance(pressed) >= Scaling.px(CLICK)) {
                 finish();
             }  // else it was a click: the next one sets the other end
         }
@@ -185,7 +185,7 @@ final class DrawingLayer {
         int index = board.selected();
         if (index >= 0 && index < board.drawings().size()) {
             for (int which : corners(board.drawings().get(index))) {
-                if (cornerPoint(board.drawings().get(index), which).distance(at) <= NEAR + 2) {
+                if (cornerPoint(board.drawings().get(index), which).distance(at) <= Scaling.px(NEAR + 2)) {
                     corner = which;
                     return true;
                 }
@@ -207,18 +207,19 @@ final class DrawingLayer {
     /** The topmost drawing near this point, or -1. Only the selected box also counts inside. */
     private int find(Point at) {
         List<Drawing> all = board.drawings();
+        int near = Scaling.px(NEAR);
         for (int i = all.size() - 1; i >= 0; i--) {
             Drawing d = all.get(i);
             double x1 = plane.x(d.t1()), y1 = plane.y(d.p1()), x2 = plane.x(d.t2()), y2 = plane.y(d.p2());
             boolean hit = switch (d.kind()) {
-                case Drawings.LEVEL -> Math.abs(at.y - y1) <= NEAR;
+                case Drawings.LEVEL -> Math.abs(at.y - y1) <= near;
                 case Drawings.BOX -> {
                     Rectangle2D box = box(x1, y1, x2, y2);
-                    Rectangle2D outer = new Rectangle2D.Double(box.getX() - NEAR, box.getY() - NEAR, box.getWidth() + 2 * NEAR, box.getHeight() + 2 * NEAR);
-                    boolean inside = at.x > box.getX() + NEAR && at.x < box.getMaxX() - NEAR && at.y > box.getY() + NEAR && at.y < box.getMaxY() - NEAR;
+                    Rectangle2D outer = new Rectangle2D.Double(box.getX() - near, box.getY() - near, box.getWidth() + 2 * near, box.getHeight() + 2 * near);
+                    boolean inside = at.x > box.getX() + near && at.x < box.getMaxX() - near && at.y > box.getY() + near && at.y < box.getMaxY() - near;
                     yield outer.contains(at) && (!inside || i == board.selected());
                 }
-                default -> Line2D.ptSegDist(x1, y1, x2, y2, at.x, at.y) <= NEAR;
+                default -> Line2D.ptSegDist(x1, y1, x2, y2, at.x, at.y) <= near;
             };
             if (hit) {
                 return i;
@@ -259,8 +260,8 @@ final class DrawingLayer {
             case Drawings.LEVEL -> {
                 Rectangle plot = plane.plot();
                 g.draw(new Line2D.Double(plot.x, y1, plot.getMaxX(), y1));
-                boolean below = y1 - 16 < plot.y;
-                label(g, Fmt.gp(Math.round(d.p1())), plot.x + 4, y1 + (below ? 4 : -19),
+                boolean below = y1 - Scaling.px(16) < plot.y;
+                label(g, Fmt.gp(Math.round(d.p1())), plot.x + Scaling.px(4), y1 + Scaling.px(below ? 4 : -19),
                         d.color() == null ? Theme.readable(color, 4.5, Theme.chart()) : color);
             }
             case Drawings.BOX -> {
@@ -276,10 +277,11 @@ final class DrawingLayer {
             for (int which : corners(d)) {
                 Point p = cornerPoint(d, which);
                 g.setColor(Theme.chart());
-                g.fill(new Ellipse2D.Double(p.x - 5, p.y - 5, 10, 10));
+                double out = Scaling.px(5f), in = Scaling.px(4f);
+                g.fill(new Ellipse2D.Double(p.x - out, p.y - out, 2 * out, 2 * out));
                 g.setColor(color);
                 g.setStroke(new BasicStroke(2f));
-                g.draw(new Ellipse2D.Double(p.x - 4, p.y - 4, 8, 8));
+                g.draw(new Ellipse2D.Double(p.x - in, p.y - in, 2 * in, 2 * in));
             }
         }
     }
@@ -289,9 +291,9 @@ final class DrawingLayer {
         FontMetrics fm = g.getFontMetrics();
         Color ground = Theme.chart();
         g.setColor(new Color(ground.getRed(), ground.getGreen(), ground.getBlue(), 215));
-        g.fill(new Rectangle2D.Double(x - 2, y, fm.stringWidth(text) + 4, 15));
+        g.fill(new Rectangle2D.Double(x - Scaling.px(2), y, fm.stringWidth(text) + Scaling.px(4), Scaling.px(15)));
         g.setColor(color);
-        g.drawString(text, (float) x, (float) y + 12);
+        g.drawString(text, (float) x, (float) y + Scaling.px(12));
     }
 
     private void paintMeasure(Graphics2D g, Drawing d) {
@@ -309,14 +311,14 @@ final class DrawingLayer {
 
         FontMetrics fm = g.getFontMetrics();
         String[] lines = measure(d.p1(), d.p2(), d.t2() - d.t1(), plane.itemName());
-        int width = 16, height = lines.length * fm.getHeight() + 10;
+        int inset = Scaling.px(8), width = 2 * inset, height = lines.length * fm.getHeight() + Scaling.px(10);
         for (String line : lines) {
-            width = Math.max(width, fm.stringWidth(line) + 16);
+            width = Math.max(width, fm.stringWidth(line) + 2 * inset);
         }
         double x = Math.max(plot.x, Math.min(plot.getMaxX() - width, (x1 + x2) / 2 - width / 2.0));
-        double y = Math.min(y1, y2) - height - 6;
+        double y = Math.min(y1, y2) - height - Scaling.px(6);
         if (y < plot.y) {
-            y = Math.max(plot.y, Math.min(plot.getMaxY() - height, Math.max(y1, y2) + 6));
+            y = Math.max(plot.y, Math.min(plot.getMaxY() - height, Math.max(y1, y2) + Scaling.px(6)));
         }
         g.setColor(Theme.mix(Theme.chart(), Theme.ink(), 0.1));
         g.fillRoundRect((int) x, (int) y, width, height, 8, 8);
@@ -325,7 +327,7 @@ final class DrawingLayer {
         g.drawRoundRect((int) x, (int) y, width, height, 8, 8);
         g.setColor(Theme.ink());
         for (int i = 0; i < lines.length; i++) {
-            g.drawString(lines[i], (int) x + 8, (int) y + 5 + fm.getAscent() + i * fm.getHeight());
+            g.drawString(lines[i], (int) x + inset, (int) y + Scaling.px(5) + fm.getAscent() + i * fm.getHeight());
         }
     }
 

@@ -59,15 +59,17 @@ final class ItemIcons {
     }
 
     private record Picture(int item, int size) implements Icon {
-        @Override public int getIconWidth() { return size; }
-        @Override public int getIconHeight() { return size; }
+        // size is as at 100%
+        @Override public int getIconWidth() { return Scaling.px(size); }
+        @Override public int getIconHeight() { return Scaling.px(size); }
 
         @Override public void paintIcon(Component c, Graphics graphics, int x, int y) {
             Graphics2D g = (Graphics2D) graphics;
-            int pixels = (int) Math.ceil(size * Math.max(1, g.getTransform().getScaleX()));
+            int side = getIconWidth();
+            int pixels = (int) Math.ceil(side * Math.max(1, g.getTransform().getScaleX()));
             BufferedImage image = find(new Key(item, pixels), c);
             if (image != null) {
-                g.drawImage(image, x, y, size, size, null);
+                g.drawImage(image, x, y, side, side, null);
             }
         }
     }

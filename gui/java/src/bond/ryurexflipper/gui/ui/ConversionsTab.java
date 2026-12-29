@@ -43,7 +43,7 @@ import javax.swing.event.DocumentListener;
 
 /** Conversions: a table per kind, the selected one worked out as a sum on the right and the limits below. */
 final class ConversionsTab extends JPanel {
-    private static final int COINS = 995, CHART = 300;
+    private static final int COINS = 995;
 
     private static final Map<Kind, String> TITLES = new EnumMap<>(Map.of(Kind.POTIONS, "Potions",
             Kind.DECANTS, "Decants", Kind.SAPLINGS, "Saplings", Kind.SETS, "Sets",
@@ -108,7 +108,7 @@ final class ConversionsTab extends JPanel {
         saveSoon.setRepeats(false);
         for (Kind k : Kind.values()) {
             JToggleButton b = new JToggleButton(TITLES.get(k), k == kind) {
-                @Override public Dimension getPreferredSize() { return new Dimension(super.getPreferredSize().width + 3, 32); }
+                @Override public Dimension getPreferredSize() { return new Dimension(super.getPreferredSize().width + Scaling.px(3), Scaling.px(32)); }
             };
             b.setToolTipText(TIPS.get(k));
             b.addActionListener(e -> choose(k));
@@ -125,7 +125,9 @@ final class ConversionsTab extends JPanel {
         JScrollPane side = new JScrollPane(details);
         side.setBorder(BorderFactory.createEmptyBorder());
         side.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        add(new FixedSplit(true, 2 / 3.0, 420, 360, 12, deck, side));
+        // the chart is under the table, where it can be wide; beside it the facts would need scrolling
+        FixedSplit left = new FixedSplit(false, 0.5, 120, 190, 14, deck, details.graphBox).adjustable(app.sizes, "conversions");
+        add(new FixedSplit(true, 2 / 3.0, 420, 360, 12, left, side));
 
         JPanel fields = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         fields.setBorder(BorderFactory.createEmptyBorder(0, -8, 0, 0));
@@ -526,14 +528,12 @@ final class ConversionsTab extends JPanel {
             head.add(facts);
             head.add(buttons, BorderLayout.SOUTH);
             add(head, BorderLayout.NORTH);
-            JPanel body = new JPanel(new BorderLayout());
             parts.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 5));
-            body.add(parts, BorderLayout.NORTH);
             WrapLayout.follow(choice);
-            graph.chartHeight(CHART);
             graphBox.add(choice, BorderLayout.NORTH);
             graphBox.add(graph);
-            body.add(graphBox);
+            JPanel body = new JPanel(new BorderLayout());
+            body.add(parts, BorderLayout.NORTH);
             add(body);
             show((Row) null);
         }
@@ -598,7 +598,6 @@ final class ConversionsTab extends JPanel {
             List<Item> next = r == null ? List.of() : charted(r);
             Object key = r == null ? null : r.key();
             boolean same = Objects.equals(key, chartedRow) && next.equals(items);
-            graphBox.setVisible(!next.isEmpty());
             if (same) {
                 chart(false);
                 return;
@@ -752,7 +751,7 @@ final class ConversionsTab extends JPanel {
         }
 
         @Override public boolean getScrollableTracksViewportWidth() { return true; }
-        @Override public boolean getScrollableTracksViewportHeight() {  // the chart takes what is left; else it scrolls
+        @Override public boolean getScrollableTracksViewportHeight() {
             return getParent() != null && getParent().getHeight() >= getPreferredSize().height;
         }
         @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
@@ -780,7 +779,7 @@ final class ConversionsTab extends JPanel {
 
         @Override public Dimension getPreferredSize() {
             Dimension d = super.getPreferredSize();
-            return new Dimension(d.width + 3, d.height);
+            return new Dimension(d.width + Scaling.px(3), d.height);
         }
     }
 

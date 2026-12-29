@@ -40,6 +40,11 @@ sys.path.insert(0, PROJECT_ROOT)
 sys.path.insert(0, os.path.join(APP_DIR, "backend"))
 
 try:
+    from app.backend import chart_colours
+except ImportError:  # flat layout (the frozen app puts the backend folder on the path)
+    import chart_colours  # type: ignore
+
+try:
     from app.auth_presence import resolve_discord_presence
 except Exception:
     from auth_presence import resolve_discord_presence  # type: ignore
@@ -1201,8 +1206,8 @@ OSRS_DASHBOARD_HTML = """
                 };
                 
                 const data = [
-                    { x: timestamps, y: avg_low, name: 'Buy Price (Low)', line: {color: 'green'}, type: 'scatter' },
-                    { x: timestamps, y: avg_high, name: 'Sell Price (High)', line: {color: 'red'}, type: 'scatter' },
+                    { x: timestamps, y: avg_low, name: 'Buy Price (Low)', line: {color: '__BUY__'}, type: 'scatter' },
+                    { x: timestamps, y: avg_high, name: 'Sell Price (High)', line: {color: '__SELL__'}, type: 'scatter' },
                     { x: timestamps, y: margins, name: 'Margin', line: {color: 'blue'}, type: 'scatter', yaxis: 'y2' },
                     { x: timestamps, y: ma_low, name: ma_period+'-Period MA Low', line: {color: 'lightgreen', dash: 'dash'}, type: 'scatter' },
                     { x: timestamps, y: ma_high, name: ma_period+'-Period MA High', line: {color: 'pink', dash: 'dash'}, type: 'scatter' },
@@ -1487,7 +1492,7 @@ OSRS_DASHBOARD_HTML = """
     </script>
 </body>
 </html>
-"""
+""".replace("__BUY__", chart_colours.BUY).replace("__SELL__", chart_colours.SELL)
 
 # --- Standard Rest Endpoints (For Discord Slash Commands & Sync Fetching) ---
 

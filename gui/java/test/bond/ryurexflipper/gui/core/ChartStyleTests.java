@@ -61,7 +61,7 @@ public final class ChartStyleTests {
         Files.writeString(file, "{\"sell\": \"#112233\", \"volumeShare\": 0.25}");
         three.open(folder);
         check(three.colour(Part.SELL) == 0x112233 && three.volumeShare() == 0.25, "an old file loads unchanged");
-        check(three.shows(Kind.AVERAGE) && Arrays.stream(Kind.values()).filter(three::shows).count() == 2 && three.shows(Kind.LIVE), "only the average and the live price line by default");
+        check(three.shows(Kind.AVERAGE) && Arrays.stream(Kind.values()).filter(three::shows).count() == 3 && three.shows(Kind.LIVE) && three.shows(Kind.VOLUME), "only the average, the live price line and the volume by default");
         check(three.period(Kind.SMA) == 20 && three.period(Kind.VWAP) == 48 && three.period(Kind.SUPPORT) == 6 && three.period(Kind.RSI) == 14,
                 "the website's periods");
 
@@ -69,6 +69,7 @@ public final class ChartStyleTests {
         three.show(Kind.AVERAGE, false);
         three.show(Kind.RSI, true);
         three.show(Kind.LIVE, false);
+        three.show(Kind.VOLUME, false);
         three.period(Kind.SMA, 9999);
         three.period(Kind.EMA, -3);
         three.period(Kind.TREND, 9);
@@ -78,7 +79,7 @@ public final class ChartStyleTests {
         three.flush();
         ChartStyle four = new ChartStyle();
         four.open(folder);
-        check(!four.shows(Kind.AVERAGE) && !four.shows(Kind.LIVE) && four.shows(Kind.RSI) && !four.shows(Kind.SMA), "indicators are read back");
+        check(!four.shows(Kind.AVERAGE) && !four.shows(Kind.LIVE) && !four.shows(Kind.VOLUME) && four.shows(Kind.RSI) && !four.shows(Kind.SMA), "indicators are read back");
         check(four.period(Kind.SMA) == 500 && four.period(Kind.EMA) == 2 && four.colour(Part.AVERAGE) == 0x010203, "and periods and colours");
         four.resetColours();
         check(four.shows(Kind.RSI) && four.period(Kind.SMA) == 500, "resetting colours keeps the indicators");
@@ -89,7 +90,7 @@ public final class ChartStyleTests {
         // a file from before the live price line, by someone who switched the average off
         Files.writeString(file, "{\"indicators\": {\"average\": false}}");
         four.open(folder);
-        check(!four.shows(Kind.AVERAGE) && four.shows(Kind.LIVE), "the live price line is on in an older file");
+        check(!four.shows(Kind.AVERAGE) && four.shows(Kind.LIVE) && four.shows(Kind.VOLUME), "the live price line and the volume are on in an older file");
 
         Files.writeString(file, "{\"indicators\": {\"average\": \"no\", \"rsi\": 1, \"ema\": true, \"other\": true},"
                 + " \"periods\": {\"sma\": \"x\", \"ema\": 100000, \"rsi\": -5}}");

@@ -1,4 +1,5 @@
 import { ApiError, getStoredApiKey } from "@/lib/api/client";
+import { LOGIN_CHANGED_EVENT } from "@/lib/loginChanged";
 import { isLiveSite } from "@/lib/siteMode";
 
 export const HEAD_AUTH_STATE_QUERY_KEY = ["head-auth-state"] as const;
@@ -148,7 +149,7 @@ export async function getHeadAuthPresence() {
 }
 
 export async function unlockHeadAuth(payload: HeadUnlockPayload = {}) {
-  return headAuthFetch<HeadAuthState>("/auth/unlock", {
+  const state = await headAuthFetch<HeadAuthState>("/auth/unlock", {
     method: "POST",
     body: JSON.stringify({
       provider: "discord",
@@ -157,6 +158,9 @@ export async function unlockHeadAuth(payload: HeadUnlockPayload = {}) {
       ...payload,
     }),
   });
+  // On the local website the profile follows this login; the live site signs in with a session token instead.
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(LOGIN_CHANGED_EVENT));
+  return state;
 }
 
 /**

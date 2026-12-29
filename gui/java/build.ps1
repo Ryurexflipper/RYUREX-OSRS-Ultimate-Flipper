@@ -93,7 +93,7 @@ $home_ = $PSScriptRoot.Replace("\", "/")
 $options = Join-Path $PSScriptRoot "build\jpackage-options.txt"
 [IO.File]::WriteAllText($options, "--java-options `"\`"-Dryurex.home=$home_\`"`"`r`n", (New-Object Text.UTF8Encoding($false)))
 
-Invoke-Tool jpackage @("--type", "app-image", "--name", "RyurexFlipperJava", "--app-version", "0.3.0",
+Invoke-Tool jpackage @("--type", "app-image", "--name", "RyurexFlipperJava", "--app-version", "0.5.9",
     "--input", "build\app", "--main-jar", "flipper.jar", "--main-class", "bond.ryurexflipper.gui.ui.Main",
     "--icon", "..\app\assets\favicon.ico", "--add-modules", "java.desktop,java.net.http,java.logging,java.sql,jdk.unsupported",
     "--jlink-options", "--strip-debug --no-header-files --no-man-pages", "--dest", "dist",

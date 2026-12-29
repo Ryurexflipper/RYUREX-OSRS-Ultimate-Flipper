@@ -45,15 +45,15 @@ public final class LayoutTests {
         Theme.apply("dark", null);
         SwingUtilities.invokeAndWait(() -> {
             try {
-                columns(folder);
-                divider(folder);
-                covering(folder);
-                aside(folder);
-                chartAside(folder);
-                filterBar(folder);
-                chosenColumns(folder);
+                columns(own(folder, "columns"));
+                divider(own(folder, "divider"));
+                covering(own(folder, "covering"));
+                aside(own(folder, "aside"));
+                chartAside(own(folder, "chartAside"));
+                filterBar(own(folder, "filterBar"));
+                chosenColumns(own(folder, "chosenColumns"));
                 columnDialog();
-                tabColumns(folder);
+                tabColumns(own(folder, "tabColumns"));
                 headers();
             } catch (Exception e) {
                 e.printStackTrace();
@@ -62,6 +62,11 @@ public final class LayoutTests {
         });
         System.out.println(failures == 0 ? "LayoutTests passed" : failures + " LayoutTests failed");
         System.exit(failures == 0 ? 0 : 1);
+    }
+
+    /** A folder per part: sizes are saved a moment later, and a late save of one part must not land in the file of the next. */
+    private static Path own(Path folder, String part) throws IOException {
+        return Files.createDirectory(folder.resolve(part));
     }
 
     private static DataTable<Entry> table() {

@@ -2,9 +2,11 @@ package bond.ryurexflipper.gui.ui;
 
 import bond.ryurexflipper.gui.core.AppFiles;
 import bond.ryurexflipper.gui.core.ChartStyle;
+import bond.ryurexflipper.gui.core.Conversions;
 import bond.ryurexflipper.gui.core.Indicators.Kind;
 import bond.ryurexflipper.gui.core.Model.Alert;
 import bond.ryurexflipper.gui.core.Model.Flip;
+import bond.ryurexflipper.gui.core.SiteTheme;
 import com.formdev.flatlaf.FlatLaf;
 import java.awt.Component;
 import java.awt.Container;
@@ -16,6 +18,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,25 +28,40 @@ import javax.swing.JRootPane;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
-/** "--shot folder": pictures of the window for testing, and the longest stall of the Swing thread during two refreshes. */
+/**
+ * "--shot-themes folder": every tab in every theme, off the screen, with the text that is cut off or hard to read.
+ * "--shot folder": pictures of the window for testing, and the longest stall of the Swing thread during two refreshes.
+ */
 final class Shot extends Thread {
     private final App app;
     private final AppWindow window;
     private final Path folder;
 
-    Shot(App app, AppWindow window, Path folder) {
+    private final boolean themes;
+
+    Shot(App app, AppWindow window, Path folder, boolean themes) {
         super("shot");
         this.app = app;
         this.window = window;
         this.folder = folder;
+        this.themes = themes;
     }
 
     @Override public void run() {
         try {
             Files.createDirectories(folder);
             ui(() -> {
-                app.update(d -> d.autoRefresh = false);
+                app.update(d -> {
+                    d.autoRefresh = false;
+                    d.uiScale = 0;
+                });
+                if (themes) {  // nobody has to watch, or lose the focus
+                    window.frame.setFocusableWindowState(false);
+                }
                 window.open();
+                if (themes) {
+                    window.frame.setLocation(-20_000, 0);
+                }
             });
             if (!await(window.flipping::upToDate, 40_000)) {
                 System.out.println("No prices within 40 s: " + window.prices.error());
@@ -55,6 +73,10 @@ final class Shot extends Thread {
                 }
             });
             await(window.flipping.item::chartSettled, 20_000);
+            if (themes) {
+                everyTheme();
+                System.exit(0);
+            }
             theme(true);
             shoot(3, 1400, 860, "dark-slots-empty-1400.png");
             ui(() -> {
@@ -70,11 +92,16 @@ final class Shot extends Thread {
             shoot(0, 1000, 600, "dark-flipping-1000.png");
             shoot(1, 1000, 600, "dark-watchlist-1000.png");
             shoot(3, 1000, 600, "dark-slots-1000.png");
+            largeViews(names, "dark");
+            overflow();
             theme(false);
+            largeViews(names, "light");
+            shoot(0, 1000, 600, "light-flipping-1000.png");
             shoot(0, 1400, 860, "light-flipping-1400.png");
             shoot(3, 1400, 860, "light-slots-1400.png");
             theme(true);
             scanViews();
+            ownLog();
             chartViews();
             savedHistory();
             System.out.println("Windows encryption in this runtime: " + encryption());
@@ -86,6 +113,94 @@ final class Shot extends Thread {
             e.printStackTrace();
             System.exit(1);
         }
+    }
+
+    private void everyTheme() throws Exception {
+        ui(window.slots::sample);
+        await(window.slots::upToDate, 5_000);
+        for (int i = 0; i < window.tabs.getTabCount(); i++) {  // each loads its figures when first shown
+            int tab = i;
+            ui(() -> window.tabs.setSelectedIndex(tab));
+            pause(400);
+        }
+        ui(() -> window.tabs.setSelectedComponent(window.scans));
+        await(window.scans::settled, 20_000);
+        pause(2_000);
+        List<String> all = new ArrayList<>(List.of("light", "dark"));
+        all.addAll(SiteTheme.labels().keySet());
+        all.remove("custom");  // the colours of Night until an account brings its own
+        int[] problems = new int[1];
+        for (String theme : all) {
+            ui(() -> {
+                Theme.apply(theme, null);
+                Scaling.keepingPlaces(FlatLaf::updateUI);
+            });
+            List<BufferedImage> pictures = new ArrayList<>();
+            for (int i = 0; i < window.tabs.getTabCount(); i++) {
+                int tab = i;
+                Component shown = window.tabs.getComponentAt(i);
+                int views = shown == window.scans ? 3 : shown == window.tracking ? 2 : 1;
+                for (int v = 0; v < views; v++) {
+                    int view = v;
+                    ui(() -> {
+                        window.tabs.setSelectedIndex(tab);
+                        if (shown == window.scans) {
+                            window.scans.view(view);
+                        } else if (shown == window.tracking) {
+                            window.tracking.view(view == 1);
+                        }
+                    });
+                    pause(120);
+                    await(window.scans::settled, 10_000);
+                    await(window.tracking::settled, 5_000);
+                    ui(() -> {
+                        pictures.add(paint(window.frame.getRootPane(), 1400, 860));
+                        for (String flaw : DialogShots.flaws(window.frame.getContentPane())) {
+                            problems[0]++;
+                            System.out.println(theme + ", " + window.tabs.getTitleAt(tab) + " " + (view + 1) + ": " + flaw);
+                        }
+                    });
+                }
+            }
+            ImageIO.write(DialogShots.together(pictures, 3 * pictures.get(0).getWidth() + 64), "png", folder.resolve("tabs-" + theme + ".png").toFile());
+        }
+        System.out.println("Problems: " + problems[0]);
+    }
+
+    /** Every tab in a large window, where text and controls are larger. */
+    private void largeViews(String[] names, String theme) throws Exception {
+        for (int i = 0; i < names.length; i++) {
+            shoot(i, 2240, 1300, theme + "-" + names[i] + "-2240.png");
+        }
+    }
+
+    /** How much of the column beside the table does not fit, for every conversion on screen and for Analytics. */
+    private void overflow() throws Exception {
+        for (int[] size : new int[][] {{1400, 860}, {2560, 1400}}) {
+            String at = size[0] + "x" + size[1];
+            ConversionsTab conversions = (ConversionsTab) window.tabs.getComponentAt(2);
+            for (Conversions.Kind kind : Conversions.Kind.values()) {
+                ui(() -> conversions.choose(kind));
+                shoot(2, size[0], size[1], "dark-conversions-" + kind.name().toLowerCase(java.util.Locale.ROOT) + "-" + size[0] + ".png");
+                ui(() -> System.out.println("Too long at " + at + ", " + kind + ": " + tooLong(conversions) + " px"));
+            }
+            ui(() -> conversions.choose(Conversions.Kind.POTIONS));
+            shoot(6, size[0], size[1], "dark-analytics-" + size[0] + ".png");
+            ui(() -> System.out.println("Too long at " + at + ", Analytics: " + tooLong(window.tabs.getComponentAt(6)) + " px"));
+        }
+    }
+
+    /** Of the column with facts: a scrolled view that is not a table. */
+    private static int tooLong(Component c) {
+        int most = 0;
+        if (c instanceof javax.swing.JViewport port && port.getView() instanceof javax.swing.JPanel view) {
+            most = Math.max(0, view.getPreferredSize().height - port.getHeight());
+        } else if (c instanceof Container container) {
+            for (Component child : container.getComponents()) {
+                most = Math.max(most, tooLong(child));
+            }
+        }
+        return most;
     }
 
     /** The three views of the Scans tab, dark and light. */
@@ -105,9 +220,29 @@ final class Shot extends Thread {
                 String start = (dark ? "dark" : "light") + "-scans-" + names[i];
                 shoot(tab, 1400, 860, start + "-1400.png");
                 shoot(tab, 1000, 600, start + "-1000.png");
+                shoot(tab, 2240, 1300, start + "-2240.png");
             }
         }
         theme(true);
+    }
+
+    /** The Tracking tab with the made-up own log, dark and light. */
+    private void ownLog() throws Exception {
+        int tab = window.tabs.indexOfComponent(window.tracking);
+        for (boolean dark : new boolean[] {true, false}) {
+            theme(dark);
+            ui(() -> {
+                window.tabs.setSelectedIndex(tab);
+                window.tracking.view(true);
+            });
+            await(window.tracking::settled, 5_000);
+            String start = (dark ? "dark" : "light") + "-tracking-log";
+            shoot(tab, 1400, 860, start + "-1400.png");
+            shoot(tab, 1000, 600, start + "-1000.png");
+            shoot(tab, 2240, 1300, start + "-2240.png");
+        }
+        theme(true);
+        ui(() -> window.tracking.view(false));
     }
 
     /** The Flipping tab wider, with some indicators on, and with the chart dragged over the table and to the side. */
@@ -115,6 +250,30 @@ final class Shot extends Thread {
         ui(() -> window.tabs.setSelectedIndex(0));
         shoot(0, 1480, 860, "dark-flipping-1480.png");
         ChartStyle style = ChartStyle.shared();
+        for (String time : List.of("1m", "15m", "30m", "All time", "1h")) {
+            ui(() -> window.flipping.item.chooseRange(time));
+            await(window.flipping.item::chartSettled, 20_000);
+            shoot(0, 1480, 860, "dark-volume-" + time.replace(" ", "-") + "-1480.png");
+        }
+        ui(() -> style.show(Kind.VOLUME, false));
+        shoot(0, 1480, 860, "dark-volume-off-1480.png");
+        ui(() -> style.show(Kind.VOLUME, true));
+        for (int[] size : new int[][] {{1000, 600}, {1400, 860}, {2560, 1400}}) {
+            shoot(0, size[0], size[1], "dark-flipping-" + size[0] + ".png");
+            Integer was = style.colour(ChartStyle.Part.SMA);
+            javax.swing.JDialog[] colours = new javax.swing.JDialog[1];
+            ui(() -> {
+                style.colour(ChartStyle.Part.SMA, 0xffffff);
+                colours[0] = ColourDialog.create(window.frame, new DrawingBoard(null));
+            });
+            pause(200);
+            ui(() -> {
+                JRootPane root = colours[0].getRootPane();
+                picture(root, root.getWidth(), root.getHeight(), "dark-colours-" + size[0] + ".png");
+                colours[0].dispose();
+                style.colour(ChartStyle.Part.SMA, was);
+            });
+        }
         ui(() -> {
             style.show(Kind.SMA, true);
             style.show(Kind.BOLLINGER, true);
@@ -235,7 +394,7 @@ final class Shot extends Thread {
     private void theme(boolean dark) throws Exception {
         ui(() -> {
             Theme.apply(dark ? "dark" : "light", null);
-            FlatLaf.updateUI();
+            Scaling.keepingPlaces(FlatLaf::updateUI);
         });
         pause(300);
     }
@@ -249,21 +408,31 @@ final class Shot extends Thread {
 
     /** On the Swing thread. */
     private void picture(JRootPane root, int width, int height, String name) {
+        try {
+            ImageIO.write(paint(root, width, height), "png", folder.resolve(name).toFile());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private BufferedImage paint(JRootPane root, int width, int height) {
+        if (SwingUtilities.getWindowAncestor(root) == window.frame) {
+            window.rescale(width, height);
+        }
         root.setSize(width, height);
         layout(root);
         layout(root);
         window.flipping.placeDivider(0);
         layout(root);
         layout(root);
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        // at the scale of the screen: text is measured for it, and drawn at another scale it would look cut off
+        double pixels = window.frame.getGraphicsConfiguration().getDefaultTransform().getScaleX();
+        BufferedImage image = new BufferedImage((int) Math.ceil(width * pixels), (int) Math.ceil(height * pixels), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
+        g.scale(pixels, pixels);
         root.printAll(g);
         g.dispose();
-        try {
-            ImageIO.write(image, "png", folder.resolve(name).toFile());
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return image;
     }
 
     private static void layout(Component component) {

@@ -177,7 +177,8 @@ public final class Store {
                 filtersFrom(Json.object(o.get("filters"))), presets, ids(o.get("favorites")),
                 items(o.get("blocked")), alerts(o.get("alerts"), "buyBelow", "sellAbove", "once",
                         a -> Json.toDouble(Json.get(a, "spike"), 0)),
-                integer(o, "windowWidth", 1400), integer(o, "windowHeight", 860), integer(o, "dividerLocation", 0)));
+                integer(o, "windowWidth", 1400), integer(o, "windowHeight", 860), integer(o, "dividerLocation", 0),
+                integer(o, "uiScale", 0)));
     }
 
     /**
@@ -293,7 +294,8 @@ public final class Store {
                 s.blocked() == null ? List.of() : List.copyOf(s.blocked()),
                 s.alerts() == null ? List.of() : List.copyOf(s.alerts()),
                 Math.max(800, Math.min(10_000, s.windowWidth())), Math.max(500, Math.min(10_000, s.windowHeight())),
-                Math.max(0, Math.min(10_000, s.dividerLocation())));
+                Math.max(0, Math.min(10_000, s.dividerLocation())),
+                Model.UI_SCALES.contains(s.uiScale()) ? s.uiScale() : 0);
     }
 
     // ---- import from the Python app
@@ -359,7 +361,8 @@ public final class Store {
             in.presets.forEach(presets::putIfAbsent);
             return new Settings(s.world(), s.theme(), s.allColumns(), s.autoRefresh(), s.refreshSeconds(),
                     s.activePreset(), s.filters(), presets, List.copyOf(favorites), List.copyOf(blocked.values()),
-                    merge(s.alerts(), in.alerts), s.windowWidth(), s.windowHeight(), s.dividerLocation());
+                    merge(s.alerts(), in.alerts), s.windowWidth(), s.windowHeight(), s.dividerLocation(),
+                    s.uiScale());
         });
         flush();
     }

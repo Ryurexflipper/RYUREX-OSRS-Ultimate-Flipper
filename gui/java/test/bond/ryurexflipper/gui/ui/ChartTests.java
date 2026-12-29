@@ -38,6 +38,7 @@ public final class ChartTests {
         SwingUtilities.invokeAndWait(ChartTests::live);
         SwingUtilities.invokeAndWait(ChartTests::panes);
         SwingUtilities.invokeAndWait(ChartTests::gapsAndScale);
+        SwingUtilities.invokeAndWait(ChartTests::spikes);
         SwingUtilities.invokeAndWait(ChartTests::readout);
         SwingUtilities.invokeAndWait(ChartTests::windows);
         System.out.println(failures == 0 ? "Chart: all passed" : failures + " failed");
@@ -75,6 +76,54 @@ public final class ChartTests {
         check(part.maxVolume() == 30, "volume on screen only");
         PriceChart.Visible none = PriceChart.visible(p, p.get(20).time() + 10, p.get(20).time() + 20);
         check(none.lowestBuy() == 1020 && none.highestSell() == 1071, "the neighbours when nothing lies between");
+    }
+
+    private static long[] fitted(List<Point> p) {
+        double from = p.get(0).time(), to = p.get(p.size() - 1).time();
+        return PriceChart.fitted(p, PriceChart.visible(p, from, to), from, to);
+    }
+
+    /** One point with other prices. */
+    private static void price(List<Point> p, int at, long low, long high) {
+        Point old = p.get(at);
+        p.set(at, new Point(old.time(), high, low, old.buyVolume(), old.sellVolume()));
+    }
+
+    private static void spikes() {
+        List<Point> p = new ArrayList<>(points(200));
+        long[] usual = fitted(p);
+        PriceChart.Visible on = PriceChart.visible(p, p.get(0).time(), p.get(199).time());
+        check(usual[0] == on.min() && usual[1] == on.max(), "without spikes the scale holds everything");
+        price(p, 90, p.get(90).low(), 50_000);
+        price(p, 120, 1, p.get(120).high());
+        long[] cut = fitted(p);
+        check(cut[0] >= on.min() && cut[1] <= on.max(), "a high and a low spike do not count: " + Arrays.toString(cut));
+
+        PriceChart c = new PriceChart(new DrawingBoard(null));
+        c.setFont(new Font(Font.DIALOG, Font.PLAIN, 12));
+        c.setSize(600, 360);
+        c.showPoints(p);
+        paint(c);
+        check(c.shownPrices()[1] < 5_000, "the chart leaves the spike off: " + c.shownPrices()[1]);
+        ChartStyle.shared().wholeSpikes(true);
+        paint(c);
+        check(c.shownPrices()[1] > 50_000, "the whole spike when asked for");
+        ChartStyle.shared().wholeSpikes(false);
+
+        List<Point> jump = new ArrayList<>(points(200));
+        price(jump, 198, 40_000, 41_000);
+        price(jump, 199, 40_100, 41_100);
+        check(fitted(jump)[1] == 41_100, "a new price at the end stays on the scale");
+        price(jump, 198, jump.get(197).low(), jump.get(197).high());
+        check(fitted(jump)[1] < 5_000, "a single odd sale at the end does not count");
+        List<Point> level = new ArrayList<>(points(200));
+        for (int i = 80; i < 120; i++) {
+            price(level, i, 40_000, 41_000);
+        }
+        check(fitted(level)[1] == 41_000, "a price that lasted is no spike");
+        List<Point> few = new ArrayList<>(points(8));
+        price(few, 3, 1000, 50_000);
+        check(fitted(few)[1] == 50_000, "with few points everything counts");
     }
 
     private static void measure() {
@@ -176,6 +225,14 @@ public final class ChartTests {
         check(style.volumeShare() >= ChartStyle.LEAST_SHARE && style.volumeShare() < 0.1, "dragged to the bottom");
         click(c, 300, c.handle(), 2);
         check(style.volumeShare() == ChartStyle.USUAL_SHARE && c.zoomed(), "a double click on the line restores only the size");
+        paint(c);
+        int with = c.handle();
+        style.show(Kind.VOLUME, false);
+        paint(c);
+        check(with > 0 && c.handle() < 0, "without volume there is no line to drag");
+        style.show(Kind.VOLUME, true);
+        paint(c);
+        check(c.handle() == with, "and with volume it is back");
     }
 
     private static void rightClick() {
@@ -195,10 +252,10 @@ public final class ChartTests {
         c.board().select(-1);
         Drawings.Drawing made = c.board().drawings().get(0);
         check(names(c.menu(new java.awt.Point(200, 125))).equals(
-                List.of("Indicators...", "Colours...", "Show whole period", "Colour of this drawing...", "Delete drawing")), "the menu of a drawing");
+                List.of("Indicators...", "Colours...", "Show whole period", "Show price spikes in full", "Colour of this drawing...", "Delete drawing")), "the menu of a drawing");
         check(c.board().selected() == 0 && c.board().drawings().equals(List.of(made)), "it selects and changes nothing");
         c.onLarger(() -> {});
-        check(names(c.menu(new java.awt.Point(400, 60))).equals(List.of("Open larger chart", "Indicators...", "Colours...", "Show whole period")),
+        check(names(c.menu(new java.awt.Point(400, 60))).equals(List.of("Open larger chart", "Indicators...", "Colours...", "Show whole period", "Show price spikes in full")),
                 "the menu beside a drawing");
     }
 
@@ -294,6 +351,9 @@ public final class ChartTests {
         copy.copy(c);
         check(count(image(copy), 0x00ff00) > 400, "also in the larger window");
         int[] row = {rowOf(on, c), 0};
+        double[] middles = {100, 121, 200};
+        check(PriceChart.close(middles, 0, 32) && PriceChart.close(middles, 1, 32) && !PriceChart.close(middles, 2, 32)
+                && !PriceChart.close(new double[] {5}, 0, 32), "names stand beside labels that touch");
         c.live(1_400);
         row[1] = rowOf(image(c), c);
         check(row[1] >= 0 && row[1] < row[0], "a new price moves the line up: " + row[0] + " to " + row[1]);
@@ -505,7 +565,7 @@ public final class ChartTests {
         javax.swing.JPanel list = IndicatorPopup.panel();
         List<javax.swing.JCheckBox> boxes = new ArrayList<>();
         find(list, javax.swing.JCheckBox.class, boxes);
-        check(boxes.size() == Kind.values().length && boxes.stream().allMatch(b -> b.getToolTipText() != null), "a box and a tip for each");
+        check(boxes.size() == Kind.values().length + 1 && boxes.stream().allMatch(b -> b.getToolTipText() != null), "a box and a tip for each, and one for spikes");
         boxes.stream().filter(b -> b.getText().equals("EMA")).findFirst().orElseThrow().doClick();
         check(style.shows(Kind.EMA), "ticking shows it at once");
         List<javax.swing.JSpinner> spinners = new ArrayList<>();
@@ -516,7 +576,7 @@ public final class ChartTests {
         List<javax.swing.JButton> buttons = new ArrayList<>();
         find(list, javax.swing.JButton.class, buttons);
         buttons.stream().filter(b -> "Reset".equals(b.getText())).findFirst().orElseThrow().doClick();
-        check(!style.shows(Kind.EMA) && style.period(Kind.EMA) == 20 && boxes.stream().filter(javax.swing.JCheckBox::isSelected).count() == 2
+        check(!style.shows(Kind.EMA) && style.period(Kind.EMA) == 20 && boxes.stream().filter(javax.swing.JCheckBox::isSelected).count() == 3
                 && (Integer) spinners.get(1).getValue() == 20, "reset");
 
         javax.swing.JPanel colours = ColourDialog.panel(new DrawingBoard(null), () -> {});

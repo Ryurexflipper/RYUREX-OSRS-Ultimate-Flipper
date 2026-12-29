@@ -895,6 +895,7 @@ def profile_web_config_upsert(request: Request, payload: dict[str, Any] | None =
         account_settings=dict(payload.get("account_settings")) if isinstance(payload.get("account_settings"), dict) else None,
         theme_settings=dict(payload.get("theme_settings")) if isinstance(payload.get("theme_settings"), dict) else None,
         intelligence_state=dict(payload.get("intelligence_state")) if isinstance(payload.get("intelligence_state"), dict) else None,
+        chart_colors=dict(payload.get("chart_colors")) if isinstance(payload.get("chart_colors"), dict) else None,
         source="v3",
         last_write_origin="head-api",
     )
@@ -1295,6 +1296,7 @@ def user_sync_preferences_get(request: Request):
         "live_price": dict(profile.get("live_price") or {}),
         "presets": dict(profile.get("presets") or {}),
         "intelligence_state": dict(profile.get("intelligence_state") or {}),
+        "chart_colors": dict(profile.get("chart_colors") or {}),
         "synced_at": profile.get("synced_at") or 0,
     }
 
@@ -1311,6 +1313,7 @@ def user_sync_preferences_put(request: Request, payload: dict | None = Body(defa
         live_price=dict(payload["live_price"]) if isinstance(payload.get("live_price"), dict) else None,
         presets=dict(payload["presets"]) if isinstance(payload.get("presets"), dict) else None,
         intelligence_state=dict(payload["intelligence_state"]) if isinstance(payload.get("intelligence_state"), dict) else None,
+        chart_colors=dict(payload["chart_colors"]) if isinstance(payload.get("chart_colors"), dict) else None,
         source="v3-public",
         last_write_origin="user-sync-preferences",
     )
@@ -1322,6 +1325,7 @@ def user_sync_preferences_put(request: Request, payload: dict | None = Body(defa
         "live_price": dict(profile.get("live_price") or {}),
         "presets": dict(profile.get("presets") or {}),
         "intelligence_state": dict(profile.get("intelligence_state") or {}),
+        "chart_colors": dict(profile.get("chart_colors") or {}),
         "synced_at": profile.get("synced_at") or 0,
     }
 
@@ -1433,6 +1437,7 @@ def _profile_sync_snapshot(profile: dict[str, Any]) -> dict[str, Any]:
         "live_price": dict(profile.get("live_price") or {}),
         "presets": dict(profile.get("presets") or {}),
         "intelligence_state": dict(profile.get("intelligence_state") or {}),
+        "chart_colors": dict(profile.get("chart_colors") or {}),
     }
 
 
@@ -1503,6 +1508,7 @@ def user_sync_push(request: Request, payload: dict | None = Body(default=None)):
         live_price=dict(resources["live_price"]) if isinstance(resources.get("live_price"), dict) else None,
         presets=dict(resources["presets"]) if isinstance(resources.get("presets"), dict) else None,
         intelligence_state=dict(resources["intelligence_state"]) if isinstance(resources.get("intelligence_state"), dict) else None,
+        chart_colors=dict(resources["chart_colors"]) if isinstance(resources.get("chart_colors"), dict) else None,
         source="v3-public",
         last_write_origin="user-sync-push",
     )

@@ -4,6 +4,11 @@ import html
 import json
 from urllib.parse import quote
 
+try:
+    from app.backend import chart_colours
+except ImportError:  # flat layout (the frozen app puts the backend folder on the path)
+    import chart_colours  # type: ignore
+
 
 PLOTLY_CDN_URL = "https://cdn.plot.ly/plotly-2.35.2.min.js"
 HTML2CANVAS_CDN_URL = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"
@@ -3696,8 +3701,8 @@ def render_item_page_minimal(
           opacity: 1,
         }});
       }} else {{
-        if (_layoutState.showSellLine !== false) traces.push({{ x, y: lowSeries, mode: 'lines', connectgaps: true, name: 'Insta-Sell / Low', line: {{ color: '#2ecc71', width: 1.8, shape: 'linear' }}, opacity: 1 }});
-        if (_layoutState.showBuyLine !== false) traces.push({{ x, y: highSeries, mode: 'lines', connectgaps: true, name: 'Insta-Buy / High', line: {{ color: '#ff5c7a', width: 1.8, shape: 'linear' }}, opacity: 1 }});
+        if (_layoutState.showSellLine !== false) traces.push({{ x, y: lowSeries, mode: 'lines', connectgaps: true, name: 'Insta-Sell / Low', line: {{ color: '{chart_colours.BUY}', width: 1.8, shape: 'linear' }}, opacity: 1 }});
+        if (_layoutState.showBuyLine !== false) traces.push({{ x, y: highSeries, mode: 'lines', connectgaps: true, name: 'Insta-Buy / High', line: {{ color: '{chart_colours.SELL}', width: 1.8, shape: 'linear' }}, opacity: 1 }});
       }}
 
       // Live mid-price line (midpoint between current insta-buy and insta-sell).
@@ -3710,7 +3715,7 @@ def render_item_page_minimal(
           mode: 'lines',
           connectgaps: true,
           name: `Live Mid (${{Math.round(liveMidValue).toLocaleString()}} gp)`,
-          line: {{ color: '#f7c948', width: 1.4, dash: 'dash', shape: 'linear' }},
+          line: {{ color: '{chart_colours.LIVE}', width: 1.4, dash: 'dash', shape: 'linear' }},
           hoverinfo: 'name',
           opacity: 0.9,
         }});
@@ -4337,9 +4342,9 @@ def render_item_page_minimal(
         xanchor: 'left',
         yanchor: 'middle',
         bgcolor: 'rgba(23,26,33,0.92)',
-        bordercolor: '#f7c948',
+        bordercolor: '{chart_colours.LIVE}',
         borderwidth: 1,
-        font: {{ color: '#f7c948', size: 11 }},
+        font: {{ color: '{chart_colours.LIVE}', size: 11 }},
       }};
     }}
 
@@ -4357,7 +4362,7 @@ def render_item_page_minimal(
       try {{
         _tvlite.midPriceLine = _tvlite.priceSeries.createPriceLine({{
           price: mid,
-          color: '#f7c948',
+          color: '{chart_colours.LIVE}',
           lineWidth: 1,
           lineStyle: 2,
           axisLabelVisible: true,
@@ -6198,8 +6203,8 @@ def render_item_page_minimal(
           }} else {{
             _tvlite.priceSeries = _tvlite.chart.addLineSeries({{ color: '#4da3ff', lineWidth: 2 }});
           }}
-          _tvlite.buySeries = _tvlite.chart.addLineSeries({{ color: '#24d17e', lineWidth: 1 }});
-          _tvlite.sellSeries = _tvlite.chart.addLineSeries({{ color: '#ff5c7a', lineWidth: 1 }});
+          _tvlite.buySeries = _tvlite.chart.addLineSeries({{ color: '{chart_colours.BUY}', lineWidth: 1 }});
+          _tvlite.sellSeries = _tvlite.chart.addLineSeries({{ color: '{chart_colours.SELL}', lineWidth: 1 }});
           _tvlite.volumeSeries = _tvlite.chart.addHistogramSeries({{
             priceScaleId: '',
             color: '#4da3ff88',

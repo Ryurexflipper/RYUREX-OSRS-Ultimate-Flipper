@@ -30,7 +30,7 @@ import javax.swing.Timer;
  */
 final class MessageBar extends JPanel {
     private static final int SHOWN = 3, KEPT = 50, WIDTH = 340, GAP = 8, TEXT_LINES = 5, TICK = 50;
-    private static final int LIFE = 8000, FADE = 400;
+    private static final int LIFE = 8000, ACTION_LIFE = 20_000, FADE = 400;
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
 
     private record Kept(String time, String text, boolean error) {}
@@ -58,6 +58,17 @@ final class MessageBar extends JPanel {
     /** A notice that hides by itself. */
     void post(String message) { add(message, false, true); }
 
+    /** A notice with one button, such as Undo. It stays longer; the button closes it. */
+    void post(String message, String action, Runnable run) {
+        add(message, false, false);
+        Card card = new Card(message, false);
+        card.left = ACTION_LIFE;
+        card.offer(action, run);
+        unread = Math.min(kept.size(), unread + 1);
+        label();
+        show(card);
+    }
+
     /** Something went wrong: stays until it is closed. */
     void error(String message) { add(message, true, true); }
 
@@ -78,11 +89,21 @@ final class MessageBar extends JPanel {
         }
         label();
         if (show) {
-            cards.removeIf(c -> c.text.equals(message));
-            cards.add(0, new Card(message, error));
-            rebuild();
-            timer.start();
+            cards.removeIf(c -> c.action == null && c.text.equals(message));
+            show(new Card(message, error));
         }
+    }
+
+    /** Whether a kept notice holds this text. */
+    boolean said(String part) {
+        return kept.stream().anyMatch(k -> k.text.contains(part));
+    }
+
+    private void show(Card card) {
+        Scaling.apply(card);
+        cards.add(0, card);
+        rebuild();
+        timer.start();
     }
 
     private void label() {
@@ -131,11 +152,11 @@ final class MessageBar extends JPanel {
     }
 
     @Override public Dimension getPreferredSize() {
-        int height = -GAP;
+        int height = -Scaling.px(GAP);
         for (Component c : getComponents()) {
-            height += c.getPreferredSize().height + GAP;
+            height += c.getPreferredSize().height + Scaling.px(GAP);
         }
-        return new Dimension(WIDTH, Math.max(0, height));
+        return new Dimension(Scaling.px(WIDTH), Math.max(0, height));
     }
 
     /** The newest at the bottom, closest to the corner. */
@@ -146,7 +167,7 @@ final class MessageBar extends JPanel {
             y -= size.height;
             int width = c == more ? size.width : getWidth();
             c.setBounds(getWidth() - width, y, width, size.height);
-            y -= GAP;
+            y -= Scaling.px(GAP);
         }
     }
 
@@ -161,7 +182,7 @@ final class MessageBar extends JPanel {
                 Dimension size = MessageBar.this.getPreferredSize();
                 int width = Math.min(size.width, getWidth());
                 int height = Math.min(size.height, getHeight());
-                MessageBar.this.setBounds(getWidth() - width - 6, Math.max(0, getHeight() - above.getAsInt() - height), width, height);
+                MessageBar.this.setBounds(getWidth() - width - Scaling.px(6), Math.max(0, getHeight() - above.getAsInt() - height), width, height);
             }
         };
         pane.add(this);  // first is on top
@@ -176,11 +197,11 @@ final class MessageBar extends JPanel {
         JTextArea text = area(String.join("\n\n", kept.stream()
                 .map(k -> k.time + "  " + (k.error ? "Error: " : "") + k.text).toList()));
         text.setFocusable(true);
-        text.setSize(400, 10);
+        text.setSize(Scaling.px(400), 10);
         text.setCaretPosition(0);
         JScrollPane scroll = new JScrollPane(text);
         scroll.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 4));
-        scroll.setPreferredSize(new Dimension(430, Math.min(320, text.getPreferredSize().height + 20)));
+        scroll.setPreferredSize(new Dimension(430, Math.min(320, Scaling.unpx(text.getPreferredSize().height) + 20)));
         JButton clear = new JButton("Clear list");
         clear.addActionListener(e -> {
             kept.clear();
@@ -197,6 +218,7 @@ final class MessageBar extends JPanel {
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(scroll);
         panel.add(foot, BorderLayout.SOUTH);
+        Scaling.apply(panel);
         popup.add(panel);
         Dimension size = popup.getPreferredSize();
         popup.show(from, from.getWidth() - size.width, -size.height - 4);
@@ -219,6 +241,8 @@ final class MessageBar extends JPanel {
         private final String text;
         private final boolean error;
         private final JTextArea area;
+        private final JPanel middle = new JPanel(new BorderLayout(0, 4));
+        private JButton action;
         private int left = LIFE;
         private float alpha = 1;
 
@@ -230,7 +254,6 @@ final class MessageBar extends JPanel {
             setBorder(BorderFactory.createEmptyBorder(8, 16, 9, 6));
             area = area(text);
             area.setToolTipText(null);
-            JPanel middle = new JPanel(new BorderLayout());
             middle.setOpaque(false);
             middle.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0));
             middle.add(area);
@@ -248,13 +271,26 @@ final class MessageBar extends JPanel {
             add(side, BorderLayout.EAST);
         }
 
+        void offer(String name, Runnable run) {
+            action = new JButton(name);
+            action.addActionListener(e -> {
+                MessageBar.this.close(this);
+                run.run();
+            });
+            JPanel line = new JPanel(new BorderLayout());
+            line.setOpaque(false);
+            line.add(action, BorderLayout.WEST);
+            middle.add(line, BorderLayout.SOUTH);
+        }
+
         @Override public Dimension getPreferredSize() {
-            area.setSize(WIDTH - 64, Short.MAX_VALUE);
+            area.setSize(Scaling.px(MessageBar.WIDTH - 64), Short.MAX_VALUE);  // a bare WIDTH here is ImageObserver's
             int line = area.getFontMetrics(area.getFont()).getHeight();
             int full = area.getPreferredSize().height;
             int height = Math.min(full, TEXT_LINES * line);
             setToolTipText(full > height ? text : null);  // the rest is in the list too
-            return new Dimension(WIDTH, Math.max(height + 22, 40));
+            int below = action == null ? 0 : action.getPreferredSize().height + Scaling.px(4);
+            return new Dimension(Scaling.px(MessageBar.WIDTH), Math.max(height + Scaling.px(22), Scaling.px(40)) + below);
         }
 
         void fade(float to) {
@@ -278,14 +314,14 @@ final class MessageBar extends JPanel {
             Graphics2D g = (Graphics2D) graphics.create();
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-            RoundRectangle2D box = new RoundRectangle2D.Double(0.5, 0.5, getWidth() - 1, getHeight() - 1, 12, 12);
+            RoundRectangle2D box = new RoundRectangle2D.Double(0.5, 0.5, getWidth() - 1, getHeight() - 1, Scaling.px(12), Scaling.px(12));
             g.setColor(Theme.mix(Theme.surface(), Theme.ink(), 0.07));
             g.fill(box);
             g.setColor(Theme.axis());
             g.setStroke(new BasicStroke(1));
             g.draw(box);
             g.setColor(error ? Theme.bad() : Theme.buy());
-            g.fill(new RoundRectangle2D.Double(6, 9, 3, getHeight() - 18, 3, 3));
+            g.fill(new RoundRectangle2D.Double(Scaling.px(6), Scaling.px(9), Scaling.px(3), getHeight() - Scaling.px(18), 3, 3));
             g.dispose();
         }
     }

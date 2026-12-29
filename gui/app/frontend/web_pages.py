@@ -6,6 +6,11 @@ import pathlib
 from typing import Any, Dict, List
 from urllib.parse import quote
 
+try:
+    from app.backend import chart_colours
+except ImportError:  # flat layout (the frozen app puts the backend folder on the path)
+    import chart_colours  # type: ignore
+
 
 LOGO_URL = "/assets/ryurex_mascot.png"
 
@@ -507,8 +512,8 @@ def render_item_page(item_id: int, item_name: str, sample_count: int, last_buy: 
                 const volume = series.map((p) => Number(p.high_vol || 0) + Number(p.low_vol || 0));
 
                 const traces = [
-                    {{ x, y: low, mode: 'lines', name: 'Insta-Sell / Low', line: {{ color: '#2ecc71', width: 1.6 }} }},
-                    {{ x, y: high, mode: 'lines', name: 'Insta-Buy / High', line: {{ color: '#ff5c7a', width: 1.6 }} }},
+                    {{ x, y: low, mode: 'lines', name: 'Insta-Sell / Low', line: {{ color: '{chart_colours.BUY}', width: 1.6 }} }},
+                    {{ x, y: high, mode: 'lines', name: 'Insta-Buy / High', line: {{ color: '{chart_colours.SELL}', width: 1.6 }} }},
                     {{ x, y: spread, mode: 'lines', name: 'Spread', yaxis: 'y2', line: {{ color: '#4da3ff', width: 1.2 }} }},
                     {{ x, y: volume, type: 'bar', name: 'Volume', yaxis: 'y3', marker: {{ color: '#1f6b8b', opacity: 0.45 }} }}
                 ];

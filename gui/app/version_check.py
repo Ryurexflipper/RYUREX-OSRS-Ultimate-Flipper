@@ -11,7 +11,7 @@ import re
 import urllib.request
 from typing import Any, Callable, NamedTuple, Optional, Tuple
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 REPO = "Ryurexflipper/RYUREX-OSRS-Ultimate-Flipper"
 RELEASES_URL = f"https://github.com/{REPO}/releases"
 LATEST_API_URL = f"https://api.github.com/repos/{REPO}/releases/latest"

@@ -36,6 +36,7 @@ public final class HistoryTests {
             reducing();
             resampling();
             quarters(folder);
+            volumes();
             periods();
             halfHours(folder);
             serverAndNotes(folder);
@@ -178,6 +179,34 @@ public final class HistoryTests {
         check(History.resample(points, 900).equals(List.of(new Point(0, 5, 4, 1, 0), new Point(900, 15, 9, 5, 4),
                 new Point(1800, 0, 0, 5, 0), new Point(5400, 7, 6, 0, 0))), "resample: " + History.resample(points, 900));
         check(History.resample(List.of(), 900).isEmpty(), "resample nothing");
+    }
+
+    private static Point traded(long time, long sold, long bought) { return new Point(time, 9, 8, sold, bought); }
+
+    private static void volumes() {
+        List<Point> minutes = new ArrayList<>();
+        for (long t = 7200; t < 5 * 3600; t += 60) {
+            if (t < 12_000 || t >= 12_600) {  // a hole of ten minutes
+                minutes.add(new Point(t, 10, 9, 0, 0));
+            }
+        }
+        List<Point> fives = new ArrayList<>(), hours = List.of(traded(3600, 999, 999), traded(7200, 61, 7), traded(10_800, 100, 0), traded(14_400, 5000, 5000));
+        for (long t = 11_100; t < 5 * 3600; t += 300) {  // begins within an hour: the hourly total counts up to the next whole one
+            fives.add(traded(t, 11, t == 12_300 ? 3 : 0));
+        }
+        List<Point> all = Volumes.spread(minutes, List.of(new Volumes.Source(fives, 300), new Volumes.Source(hours, 3600)));
+        java.util.function.BiFunction<Long, Long, List<Long>> sum = (from, to) -> List.of(
+                all.stream().filter(p -> p.time() >= from && p.time() < to).mapToLong(Point::sellVolume).sum(),
+                all.stream().filter(p -> p.time() >= from && p.time() < to).mapToLong(Point::buyVolume).sum());
+        check(sum.apply(7200L, 10_800L).equals(List.of(61L, 7L)), "an hour keeps its total: " + sum.apply(7200L, 10_800L));
+        check(sum.apply(10_800L, 14_400L).equals(List.of(100L, 0L)), "one source per hour, not two: " + sum.apply(10_800L, 14_400L));
+        check(sum.apply(14_400L, 18_000L).equals(List.of(132L, 0L)), "5-minute totals: " + sum.apply(14_400L, 18_000L));
+        check(all.stream().filter(p -> p.high() > 0).count() == minutes.size(), "no price is lost or made up");
+        List<Point> late = Volumes.spread(minutes, List.of(new Volumes.Source(List.of(traded(12_000, 4, 1), traded(12_300, 2, 0)), 300)));
+        check(late.size() == minutes.size() + 2 && late.stream().mapToLong(Point::volume).sum() == 7, "volume in a hole of the prices is kept");
+        check(Volumes.spread(minutes, List.of()).equals(minutes) && Volumes.spread(List.of(), List.of()).isEmpty(), "nothing to add");
+        List<Point> days = Volumes.perPeriod(List.of(at(100, 5), at(200, 5), at(90_000, 5)), new Volumes.Source(List.of(traded(0, 8, 2), traded(86_400, 1, 1)), 86_400));
+        check(days.stream().map(Point::volume).toList().equals(List.of(10L, 0L, 2L)), "a day's volume once: " + days);
     }
 
     private static void quarters(Path folder) throws Exception {

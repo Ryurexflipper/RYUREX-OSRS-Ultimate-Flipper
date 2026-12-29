@@ -290,7 +290,7 @@ public final class Discord {
             return "No webhook is saved.";
         }
         Outcome outcome = deliver(saved, mine, List.of(new Notice(embed("Test message", null,
-                "RYUREX Ultimate Flipper can post in this channel.", List.of()), null)));
+                "Ryurexflipper can post in this channel.", List.of()), null)));
         String result = switch (outcome) {
             case SENT -> "The test message was sent.";
             case GONE -> GONE_TEXT;

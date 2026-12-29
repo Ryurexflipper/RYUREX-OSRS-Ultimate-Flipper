@@ -40,7 +40,7 @@ final class TrackingViews {
         private List<Day> days = List.of();
 
         ProfitChart() {
-            setFont(UIManager.getFont("Label.font"));
+            Scaling.font(this, java.awt.Font.PLAIN, 0);
             setPreferredSize(new Dimension(360, 150));
             ToolTipManager.sharedInstance().registerComponent(this);
         }
@@ -51,14 +51,14 @@ final class TrackingViews {
         }
 
         private double x(int i) {
-            return PAD + i * (getWidth() - 2.0 * PAD) / Math.max(1, days.size() - 1);
+            return Scaling.px(PAD) + i * (getWidth() - 2.0 * Scaling.px(PAD)) / Math.max(1, days.size() - 1);
         }
 
         @Override public String getToolTipText(MouseEvent e) {
             if (days.size() < 2) {
                 return null;
             }
-            int i = (int) Math.round((e.getX() - PAD) * (days.size() - 1) / Math.max(1, getWidth() - 2.0 * PAD));
+            int i = (int) Math.round((e.getX() - Scaling.px(PAD)) * (days.size() - 1) / Math.max(1, getWidth() - 2.0 * Scaling.px(PAD)));
             Day d = days.get(Math.max(0, Math.min(days.size() - 1, i)));
             return TrackingTab.day(d.day()) + ": " + TrackingTab.signed(d.profit()) + " that day, "
                     + TrackingTab.signed(d.cumulative()) + " in total";
@@ -81,8 +81,8 @@ final class TrackingViews {
                 max = Math.max(max, d.cumulative());
                 most = Math.max(most, Math.abs(d.profit()));
             }
-            int line = fm.getHeight();
-            double top = 4, plot = Math.max(10, height - top - 2 * line - 2), bottom = top + plot;
+            int line = fm.getHeight(), pad = Scaling.px(PAD);
+            double top = Scaling.px(4), plot = Math.max(10, height - top - 2 * line - 2), bottom = top + plot;
             double range = Math.max(1, max - min), zero = bottom + min / range * plot;
             Color ink = days.get(days.size() - 1).cumulative() >= 0 ? Theme.good() : Theme.bad();
 
@@ -102,7 +102,7 @@ final class TrackingViews {
             g.setColor(faded(ink, 36));
             g.fill(area);
 
-            double bar = Math.max(1, Math.min(14, (width - 2.0 * PAD) / days.size() - 2));
+            double bar = Math.max(1, Math.min(Scaling.px(14), (width - 2.0 * pad) / days.size() - 2));
             for (int i = 0; i < days.size(); i++) {
                 long p = days.get(i).profit();
                 if (p != 0) {
@@ -114,7 +114,7 @@ final class TrackingViews {
             }
             g.setColor(Theme.axis());
             g.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 1f, new float[] {4, 4}, 0));
-            g.draw(new Line2D.Double(PAD, zero, width - PAD, zero));
+            g.draw(new Line2D.Double(pad, zero, width - pad, zero));
             g.setColor(ink);
             g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(path);
@@ -122,13 +122,13 @@ final class TrackingViews {
             g.setColor(Theme.muted());
             int dates = (int) bottom + fm.getAscent() + 1;
             String first = TrackingTab.day(days.get(0).day()), last = TrackingTab.day(days.get(days.size() - 1).day());
-            g.drawString(first, PAD, dates);
-            g.drawString(last, width - PAD - fm.stringWidth(last), dates);
+            g.drawString(first, pad, dates);
+            g.drawString(last, width - pad - fm.stringWidth(last), dates);
             String caption = "Line: running profit after tax. Bars: per day. Lowest " + Fmt.gp(min) + " gp, highest " + Fmt.gp(max) + " gp.";
-            if (fm.stringWidth(caption) > width - 2 * PAD) {
+            if (fm.stringWidth(caption) > width - 2 * pad) {
                 caption = "Lowest " + Fmt.brief(min, 4) + " gp, highest " + Fmt.brief(max, 4) + " gp.";
             }
-            g.drawString(caption, PAD, dates + line);
+            g.drawString(caption, pad, dates + line);
             g.dispose();
         }
     }
@@ -139,7 +139,7 @@ final class TrackingViews {
         private List<ItemStat> items = List.of();
 
         BestItems() {
-            setFont(UIManager.getFont("Label.font"));
+            Scaling.font(this, java.awt.Font.PLAIN, 0);
             setPreferredSize(new Dimension(250, 150));
             ToolTipManager.sharedInstance().registerComponent(this);
         }
@@ -150,11 +150,11 @@ final class TrackingViews {
         }
 
         private int rows() {
-            return Math.min(Math.min(MOST, items.size()), getHeight() / ROW);
+            return Math.min(Math.min(MOST, items.size()), getHeight() / Scaling.px(ROW));
         }
 
         @Override public String getToolTipText(MouseEvent e) {
-            int i = e.getY() / ROW;
+            int i = e.getY() / Scaling.px(ROW);
             if (i < 0 || i >= rows()) {
                 return null;
             }
@@ -168,19 +168,19 @@ final class TrackingViews {
             FontMetrics fm = g.getFontMetrics();
             for (int i = 0; i < rows(); i++) {
                 ItemStat s = items.get(i);
-                int y = i * ROW, base = y + (ROW - fm.getHeight()) / 2 + fm.getAscent();
+                int row = Scaling.px(ROW), y = i * row, base = y + (row - fm.getHeight()) / 2 + fm.getAscent();
                 g.setColor(Theme.muted());
                 String rank = String.valueOf(i + 1);
-                g.drawString(rank, 12 - fm.stringWidth(rank), base);
+                g.drawString(rank, Scaling.px(12) - fm.stringWidth(rank), base);
                 if (s.itemId() > 0) {
-                    ItemIcons.icon(s.itemId(), 18).paintIcon(this, g, 18, y + (ROW - 18) / 2);
+                    ItemIcons.icon(s.itemId(), 18).paintIcon(this, g, Scaling.px(18), y + (row - Scaling.px(18)) / 2);
                 }
                 String profit = (s.profit() > 0 ? "+" : "") + Fmt.brief(s.profit(), 4);
                 int right = getWidth() - fm.stringWidth(profit);
                 g.setColor(s.profit() > 0 ? Theme.good() : s.profit() < 0 ? Theme.bad() : Theme.ink());
                 g.drawString(profit, right, base);
                 String name = s.name() + "  " + s.flips() + "\u00d7";
-                int room = right - 42 - 8;
+                int room = right - Scaling.px(42) - Scaling.px(8);
                 if (fm.stringWidth(name) > room) {
                     while (!name.isEmpty() && fm.stringWidth(name + "\u2026") > room) {
                         name = name.substring(0, name.length() - 1);
@@ -188,7 +188,7 @@ final class TrackingViews {
                     name += "\u2026";
                 }
                 g.setColor(Theme.ink());
-                g.drawString(name, 42, base);
+                g.drawString(name, Scaling.px(42), base);
             }
             g.dispose();
         }

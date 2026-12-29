@@ -13,6 +13,11 @@ import tkinter as tk
 from tkinter import simpledialog, ttk
 from typing import Any, Dict, List, Optional
 
+try:
+    from app.backend import chart_colours
+except ImportError:  # flat layout (the frozen app puts the backend folder on the path)
+    import chart_colours  # type: ignore
+
 BASE = "http://127.0.0.1:3420"
 # Overwritten from the app's own palette (self.colors) when the tab is built, so it follows the chosen theme.
 BG, PANEL, PANEL2, TEXT, MUTED, BORDER = "#0f1115", "#171a21", "#1d2230", "#e6ecff", "#9fb1d6", "#2a3244"
@@ -152,7 +157,8 @@ def draw_price_chart(canvas: tk.Canvas, points: List[List[float]], marks: Option
         _, y = xy(t0, v)
         canvas.create_line(pad_l, y, w - pad_r, y, fill=PANEL2)
         canvas.create_text(pad_l - 6, y, text=gp(v), fill=MUTED, anchor="e", font=("Segoe UI", 8))
-    for idx, colour in ((1, OK), (2, BAD)):
+    buy, sell = chart_colours.colour("buy"), chart_colours.colour("sell")
+    for idx, colour in ((1, buy), (2, sell)):
         line: List[float] = []
         for p in rows:
             if p[idx] > 0:
@@ -165,7 +171,10 @@ def draw_price_chart(canvas: tk.Canvas, points: List[List[float]], marks: Option
             canvas.create_oval(x - 4, y - 4, x + 4, y + 4, fill=GOLD if m["side"] == "sell" else ACCENT, outline=TEXT)
     canvas.create_text(pad_l, h - 8, text=dt.datetime.fromtimestamp(t0).strftime("%d %b"), fill=MUTED, anchor="w", font=("Segoe UI", 8))
     canvas.create_text(w - pad_r, h - 8, text=dt.datetime.fromtimestamp(t1).strftime("%d %b"), fill=MUTED, anchor="e", font=("Segoe UI", 8))
-    canvas.create_text(w - pad_r, pad_t, text="green = lowest price (buy)   red = highest price (sell)   gold dot = your sell, blue dot = your buy", fill=MUTED, anchor="ne", font=("Segoe UI", 8))
+    right = w - pad_r  # the legend, written from the right, each line's name in its colour
+    for text, fill in (("gold dot = your sell, blue dot = your buy", MUTED), ("highest price (sell)", sell), ("lowest price (buy)", buy)):
+        label = canvas.create_text(right, pad_t, text=text, fill=fill, anchor="ne", font=("Segoe UI", 8))
+        right = canvas.bbox(label)[0] - 12
 
 
 def _tree(parent, columns: List[tuple]) -> ttk.Treeview:
@@ -387,6 +396,7 @@ def setup_runelite_dashboard(self) -> None:
         threading.Thread(target=work, daemon=True).start()
 
     def show_item(item_id: int, name: str) -> None:
+        chart_colours.refresh_for(self)
         state["item"] = (item_id, name)
         graph_title.config(text=name)
         nb.select(graph_tab)

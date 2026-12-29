@@ -2,6 +2,7 @@ package bond.ryurexflipper.gui.ui;
 
 import bond.ryurexflipper.gui.core.Account;
 import bond.ryurexflipper.gui.core.AppFiles;
+import bond.ryurexflipper.gui.core.ChartColourSync;
 import bond.ryurexflipper.gui.core.ChartStyle;
 import bond.ryurexflipper.gui.core.Discord;
 import bond.ryurexflipper.gui.core.Log;
@@ -60,8 +61,17 @@ final class App {
         discord = testing ? null : new Discord(AppFiles.config());
         if (!testing) {
             ChartStyle.shared().open(AppFiles.config());
+            ChartColourSync colours = new ChartColourSync(ChartStyle.shared());
+            onAccount(() -> colours.follow(account));
         }
     }
+
+    private Runnable rescaler = () -> {};
+
+    /** The window decides the size of text and controls: from its own size and the choice in the settings. */
+    void rescale() { rescaler.run(); }
+
+    void onRescale(Runnable action) { rescaler = action; }
 
     /** The large chart of this item, in a window of its own. */
     void openChart(int id, String name) {
@@ -117,7 +127,7 @@ final class App {
     /** Shows the chosen theme when it differs from the one on screen. */
     void showTheme() {
         if (Theme.apply(settings().theme(), account == null ? null : account.theme())) {
-            FlatLaf.updateUI();
+            Scaling.keepingPlaces(FlatLaf::updateUI);
         }
     }
 

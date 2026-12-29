@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ColorType, createChart, LineSeries, type IChartApi, type Time, type UTCTimestamp } from "lightweight-charts";
 import type { SeriesPoint } from "@/lib/market-watch";
 import { formatGpPlain } from "@/features/items/chart/format";
-import { DEFAULT_COLORS } from "@/features/items/chart/chartColors";
+import { useChartColors } from "@/features/items/chart/chartColors";
 
 function cssVar(name: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
@@ -32,6 +32,7 @@ export function IndexChart({
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const [{ buy: lowColor, sell: highColor }] = useChartColors();
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
   const hasData = series.length >= 2;
   // The host has a 1px border; size the canvas to the inside so the plot fills the frame without clipping.
@@ -71,8 +72,8 @@ export function IndexChart({
     });
     chartRef.current = chart;
     const toData = (pick: (p: SeriesPoint) => number) => series.map((p) => ({ time: p.t as UTCTimestamp as Time, value: pick(p) }));
-    const high = chart.addSeries(LineSeries, { color: DEFAULT_COLORS.sell, lineWidth: 2, title: compact ? "" : "High", priceLineVisible: false });
-    const low = chart.addSeries(LineSeries, { color: DEFAULT_COLORS.buy, lineWidth: 2, title: compact ? "" : "Low", priceLineVisible: false });
+    const high = chart.addSeries(LineSeries, { color: highColor, lineWidth: 2, title: compact ? "" : "High", priceLineVisible: false });
+    const low = chart.addSeries(LineSeries, { color: lowColor, lineWidth: 2, title: compact ? "" : "Low", priceLineVisible: false });
     high.setData(toData((p) => p.high));
     low.setData(toData((p) => p.low));
     chart.timeScale().fitContent();
@@ -90,14 +91,14 @@ export function IndexChart({
       chart.remove();
       chartRef.current = null;
     };
-  }, [visible, hasData, series, innerHeight, compact]);
+  }, [visible, hasData, series, innerHeight, compact, lowColor, highColor]);
 
   if (!hasData) return null;
   return (
     <figure className={compact ? "mb-1" : "mb-3"} aria-label={label}>
       <div className={compact ? "mb-0.5 flex items-center gap-2 text-[10px] text-muted" : "mb-1 flex items-center gap-3 text-[11px] text-muted"}>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 rounded" style={{ background: DEFAULT_COLORS.buy }} />{compact ? "Low" : "Low (buy side)"}</span>
-        <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 rounded" style={{ background: DEFAULT_COLORS.sell }} />{compact ? "High" : "High (sell side)"}</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 rounded" style={{ background: lowColor }} />{compact ? "Low" : "Low (buy side)"}</span>
+        <span className="inline-flex items-center gap-1"><span className="inline-block h-0.5 w-3 rounded" style={{ background: highColor }} />{compact ? "High" : "High (sell side)"}</span>
         <span className="ml-auto">{caption ?? `last ${Math.max(1, series.length - 1)} days`}</span>
       </div>
       <div ref={hostRef} data-testid="index-chart" className="w-full overflow-hidden rounded-lg border border-border" style={{ height }} />

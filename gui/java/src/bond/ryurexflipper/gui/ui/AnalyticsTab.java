@@ -108,14 +108,16 @@ final class AnalyticsTab extends JPanel {
         side.setBorder(BorderFactory.createEmptyBorder());
         side.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         side.getVerticalScrollBar().setUnitIncrement(16);
-        add(new FixedSplit(true, 2 / 3.0, 420, 360, 12, scroll, side));
+        // under the table there is room for the drawing and the flips; beside it they would need scrolling
+        FixedSplit left = new FixedSplit(false, 0.62, 120, 150, 14, scroll, details.replay()).adjustable(app.sizes, "analytics");
+        add(new FixedSplit(true, 2 / 3.0, 420, 360, 12, left, side));
 
         JPanel controls = new JPanel(new WrapLayout(8, 4));
         controls.setBorder(BorderFactory.createEmptyBorder(-4, -8, -4, -8));
         WrapLayout.follow(controls);
         field(controls, "Items", count, "How many items to check: the best by estimated profit under the filters of the Flipping tab");
         field(controls, "Longest hold", hold, "Not sold after this long: sold at once, at the low price");
-        again.setPreferredSize(new Dimension(again.getPreferredSize().width + 6, 32));
+        again.setPreferredSize(new Dimension(Scaling.unpx(again.getPreferredSize().width) + 6, 32));
         again.setToolTipText("Scan and replay again. Price history younger than 30 minutes is reused.");
         controls.add(again);
         add(controls, BorderLayout.SOUTH);
@@ -182,7 +184,7 @@ final class AnalyticsTab extends JPanel {
         label.setLabelFor(input);
         label.setToolTipText(tip);
         input.setToolTipText(tip);
-        input.setPreferredSize(new Dimension(input.getPreferredSize().width + 4, 32));
+        input.setPreferredSize(new Dimension(Scaling.unpx(input.getPreferredSize().width) + 4, 32));
         to.add(label);
         to.add(input);
     }
@@ -500,22 +502,32 @@ final class AnalyticsTab extends JPanel {
             site.addActionListener(e -> app.openSite(row.name()));
             plugin.addActionListener(e -> app.openInPlugin(row.id(), row.name()));
             watch.addActionListener(e -> app.watch(row.id(), !app.watched(row.id())));
-            JPanel trades = new JPanel(new BorderLayout());
-            trades.add(list.getTableHeader(), BorderLayout.NORTH);
-            trades.add(list);
             list.setFocusable(false);
             list.setRowSelectionAllowed(false);
 
             JPanel column = new JPanel();
             column.setLayout(new BoxLayout(column, BoxLayout.Y_AXIS));
-            for (JComponent part : new JComponent[] {name, verdict, why, tiles, buttons, heading("Running total of the replayed flips"),
-                    chart, heading("Last replayed flips"), trades, note}) {
+            for (JComponent part : new JComponent[] {name, verdict, why, tiles, buttons, note}) {
                 part.setAlignmentX(LEFT_ALIGNMENT);
                 column.add(part);
                 column.add(Box.createVerticalStrut(8));
             }
             add(column, BorderLayout.NORTH);
             show((Row) null);
+        }
+
+        /** The running total and the last flips of the selected item, side by side. */
+        JComponent replay() {
+            JScrollPane trades = new JScrollPane(list);
+            trades.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+            return new FixedSplit(true, 0.5, 200, 200, 12, titled("Running total of the replayed flips", chart), titled("Last replayed flips", trades));
+        }
+
+        private JPanel titled(String title, JComponent content) {
+            JPanel box = new JPanel(new BorderLayout(0, 4));
+            box.add(heading(title), BorderLayout.NORTH);
+            box.add(content);
+            return box;
         }
 
         private JLabel heading(String text) {
@@ -570,7 +582,6 @@ final class AnalyticsTab extends JPanel {
             }
             list.setEmptyText(r == null ? "" : "No flips");
             list.setRows(last, false);
-            list.setPreferredSize(new Dimension(100, Math.max(2, last.size()) * list.getRowHeight()));
             revalidate();
             repaint();
         }
@@ -646,7 +657,6 @@ final class AnalyticsTab extends JPanel {
 
         RunningTotal() {
             setPreferredSize(new Dimension(100, 150));
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
             MouseAdapter mouse = new MouseAdapter() {
                 @Override public void mouseMoved(MouseEvent e) { point(e.getX()); }
                 @Override public void mouseExited(MouseEvent e) { point(-1); }
@@ -663,7 +673,7 @@ final class AnalyticsTab extends JPanel {
             repaint();
         }
 
-        private int x(long time) { return 6 + (int) ((getWidth() - 12) * (double) (time - from) / Math.max(1, to - from)); }
+        private int x(long time) { return Scaling.px(6) + (int) ((getWidth() - 2 * Scaling.px(6)) * (double) (time - from) / Math.max(1, to - from)); }
 
         private void point(int x) {
             int best = -1;
@@ -701,12 +711,13 @@ final class AnalyticsTab extends JPanel {
                 high = Math.max(high, sum);
                 lowest = Math.min(lowest, sum);
             }
-            int top = fm.getHeight() + 8, bottom = getHeight() - fm.getHeight() - 6;
+            int edge = Scaling.px(8), side = Scaling.px(6), under_ = Scaling.px(5);
+            int top = fm.getHeight() + edge, bottom = getHeight() - fm.getHeight() - side;
             double range = Math.max(1, high - lowest);
             long most = high, least = lowest;
             java.util.function.LongToIntFunction y = v -> (int) Math.round(bottom - (bottom - top) * (v - least) / range);
             g.setColor(Theme.axis());
-            g.drawLine(6, y.applyAsInt(0), getWidth() - 6, y.applyAsInt(0));
+            g.drawLine(side, y.applyAsInt(0), getWidth() - side, y.applyAsInt(0));
             Path2D line = new Path2D.Double();
             line.moveTo(x(from), y.applyAsInt(0));
             for (int i = 0; i < totals.length; i++) {
@@ -729,14 +740,14 @@ final class AnalyticsTab extends JPanel {
                 readout = "Now " + gp(sum) + " gp after " + totals.length + " flips";
             }
             g.setColor(Theme.ink());
-            g.drawString(readout, 8, fm.getAscent() + 4);
+            g.drawString(readout, edge, fm.getAscent() + Scaling.px(4));
             g.setColor(Theme.chartText());
-            g.drawString(when(from), 8, getHeight() - 5);
+            g.drawString(when(from), edge, getHeight() - under_);
             String end = when(to);
-            g.drawString(end, getWidth() - 8 - fm.stringWidth(end), getHeight() - 5);
+            g.drawString(end, getWidth() - edge - fm.stringWidth(end), getHeight() - under_);
             String range_ = "from " + shortGp(least) + " to " + shortGp(most);
-            if (fm.stringWidth(range_) + fm.stringWidth(when(from)) * 2 + 40 < getWidth()) {
-                g.drawString(range_, (getWidth() - fm.stringWidth(range_)) / 2, getHeight() - 5);
+            if (fm.stringWidth(range_) + fm.stringWidth(when(from)) * 2 + Scaling.px(40) < getWidth()) {
+                g.drawString(range_, (getWidth() - fm.stringWidth(range_)) / 2, getHeight() - under_);
             }
             g.dispose();
         }

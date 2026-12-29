@@ -15,6 +15,6 @@ final class TextToggle extends JToggleButton {
 
     @Override public Dimension getPreferredSize() {
         Dimension size = super.getPreferredSize();
-        return new Dimension(size.width + 3, size.height);
+        return new Dimension(size.width + Scaling.px(3), size.height);
     }
 }

@@ -178,7 +178,7 @@ final class FilterBar extends JPanel {
         apply(filters);
     }
 
-    private void savePreset() {
+    void savePreset() {
         String active = app.settings().activePreset();
         String suggestion = app.settings().customPresets().containsKey(active) ? active : "";
         Object answer = JOptionPane.showInputDialog(SwingUtilities.getWindowAncestor(this), "Name of the preset", "Save preset",
@@ -198,7 +198,7 @@ final class FilterBar extends JPanel {
         sync();
     }
 
-    private void deletePreset() {
+    void deletePreset() {
         String name = (String) preset.getSelectedItem();
         if (JOptionPane.showConfirmDialog(SwingUtilities.getWindowAncestor(this), "Delete the preset \"" + name + "\"?",
                 "Delete preset", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
@@ -269,17 +269,17 @@ final class FilterBar extends JPanel {
         /** Texts get a little extra: with display scaling they can be a few pixels wider than they ask for. */
         private static int width(Component c) {
             int extra = c instanceof JLabel ? 3 : c instanceof AbstractButton ? 5 : 0;
-            return c.getPreferredSize().width + extra;
+            return c.getPreferredSize().width + Scaling.px(extra);
         }
 
         @Override public Dimension minimumLayoutSize(Container panel) { return preferredLayoutSize(panel); }
 
         @Override public Dimension preferredLayoutSize(Container panel) {
-            int width = -gap;
+            int between = Scaling.px(gap), width = -between;
             for (Component c : panel.getComponents()) {
-                width += width(c) + gap;
+                width += width(c) + between;
             }
-            return new Dimension(Math.max(0, width), CONTROL);
+            return new Dimension(Math.max(0, width), Scaling.px(CONTROL));
         }
 
         @Override public void layoutContainer(Container panel) {
@@ -287,7 +287,7 @@ final class FilterBar extends JPanel {
             for (Component c : panel.getComponents()) {
                 int width = width(c);
                 c.setBounds(x, 0, width, panel.getHeight());
-                x += width + gap;
+                x += width + Scaling.px(gap);
             }
         }
     }

@@ -1,9 +1,11 @@
 package bond.ryurexflipper.gui.ui;
 
+import bond.ryurexflipper.gui.core.AppFiles;
 import bond.ryurexflipper.gui.core.Model.Filters;
 import bond.ryurexflipper.gui.core.Model.Flip;
 import bond.ryurexflipper.gui.core.Model.Item;
 import bond.ryurexflipper.gui.core.PriceFeed;
+import bond.ryurexflipper.gui.core.SlotChoices;
 import bond.ryurexflipper.gui.core.SuggestedSlots;
 import bond.ryurexflipper.gui.core.SuggestedSlots.Options;
 import bond.ryurexflipper.gui.core.SuggestedSlots.Pick;
@@ -61,6 +63,9 @@ final class SuggestedSlotsTab extends JPanel {
     private final Timer typing = new Timer(300, e -> compute(false));
     private PriceFeed.Market shown;
     private int number;
+    /** As saved; the writer takes the newest, so quick changes cannot land in the wrong order. */
+    private volatile SlotChoices choices;
+    private final Object writing = new Object();
 
     SuggestedSlotsTab(App app, Prices prices) {
         super(new BorderLayout(0, 10));
@@ -84,8 +89,11 @@ final class SuggestedSlotsTab extends JPanel {
         scroll.getVerticalScrollBar().setUnitIncrement(24);
         add(scroll);
 
-        longest.setSelectedIndex(2);
-        risk.setSelectedItem(Risk.NORMAL);
+        choices = app.testing ? SlotChoices.USUAL : SlotChoices.load(AppFiles.config());
+        bank.setText(choices.bank() > 0 ? Fmt.gp(choices.bank()) : "");
+        longest.setSelectedIndex(SlotChoices.HOURS.indexOf(choices.hours()));
+        game.setSelectedIndex(choices.members() ? 0 : 1);
+        risk.setSelectedItem(choices.risk());
         JPanel controls = new JPanel(new WrapLayout(8, 4));
         controls.setBorder(BorderFactory.createEmptyBorder(-4, -8, -4, -8));
         WrapLayout.follow(controls);
@@ -93,7 +101,7 @@ final class SuggestedSlotsTab extends JPanel {
         field(controls, "Longest time", longest, "To buy and sell one slot, by the middle of the estimate. One in four can take much longer.");
         field(controls, "Slots", game, "Free-to-play worlds have 3 slots and only free items");
         field(controls, "Risk", risk, "Careful: busy, steady items with grade A or S. Bold also allows quieter items, grade C and wider margins.");
-        again.setPreferredSize(new Dimension(again.getPreferredSize().width + 6, 32));
+        again.setPreferredSize(new Dimension(Scaling.unpx(again.getPreferredSize().width) + 6, 32));
         again.setVisible(false);
         controls.add(again);
         add(controls, BorderLayout.SOUTH);
@@ -127,7 +135,7 @@ final class SuggestedSlotsTab extends JPanel {
         label.setLabelFor(input);
         label.setToolTipText(tip);
         input.setToolTipText(tip);
-        input.setPreferredSize(new Dimension(input.getPreferredSize().width + 4, 32));
+        input.setPreferredSize(new Dimension(Scaling.unpx(input.getPreferredSize().width) + 4, 32));
         to.add(label);
         to.add(input);
     }
@@ -137,7 +145,23 @@ final class SuggestedSlotsTab extends JPanel {
         return shown != null && shown == prices.market();
     }
 
-    /** keep: an item on screen only makes way for one that is clearly better. */
+    /** Saves what is picked when it differs from last time. bank: 0 when the field is empty. */
+    private void remember(long bank) {
+        SlotChoices now = new SlotChoices(bank, SlotChoices.HOURS.get(longest.getSelectedIndex()), game.getSelectedIndex() == 0,
+                (Risk) risk.getSelectedItem());
+        if (app.testing || now.equals(choices)) {
+            return;
+        }
+        choices = now;
+        app.background(() -> {
+            synchronized (writing) {
+                SlotChoices.save(AppFiles.config(), choices);
+            }
+            return true;
+        }, ok -> {}, e -> app.messages.error("Could not save the choices: " + App.reason(e)));
+    }
+
+    /** keep: an item on screen keeps its slot for as long as it is good enough. */
     private void compute(boolean keep) {
         if (!isShowing()) {
             return;
@@ -161,6 +185,7 @@ final class SuggestedSlotsTab extends JPanel {
             bank.putClientProperty(FlatClientProperties.OUTLINE, FlatClientProperties.OUTLINE_ERROR);
             return;
         }
+        remember(typed == null ? 0 : typed);
         Options options = new Options(typed == null ? filters.bank() : typed, ((Hours) longest.getSelectedItem()).hours, members, (Risk) risk.getSelectedItem());
         Set<Integer> blocked = app.settings().blocked().stream().map(Item::id).collect(Collectors.toSet());
         Set<Integer> skips = Set.copyOf(skipped), onScreen = keep ? onScreen() : Set.of();
@@ -211,7 +236,7 @@ final class SuggestedSlotsTab extends JPanel {
         repaint();
     }
 
-    private static final class Muted extends JLabel {
+    private static class Muted extends JLabel {
         private final Supplier<Color> ink;
         Muted(String text, Supplier<Color> ink) {
             super(text);
@@ -233,7 +258,7 @@ final class SuggestedSlotsTab extends JPanel {
         }
 
         private void fit() {
-            int columns = Math.max(1, Math.min(4, (getWidth() + GAP) / (CARD_WIDTH + GAP)));
+            int columns = Math.max(1, Math.min(4, (getWidth() + Scaling.px(GAP)) / (Scaling.px(CARD_WIDTH) + Scaling.px(GAP))));
             if (getWidth() > 0 && columns != layout.getColumns()) {
                 layout.setColumns(columns);
                 revalidate();
@@ -243,18 +268,19 @@ final class SuggestedSlotsTab extends JPanel {
         @Override public void doLayout() {
             fit();
             int columns = layout.getColumns(), i = 0;
-            int width = (getWidth() - (columns - 1) * GAP) / columns, high = 0, lines = 0;
+            int gap = Scaling.px(GAP);
+            int width = (getWidth() - (columns - 1) * gap) / columns, high = 0, lines = 0;
             for (java.awt.Component c : getComponents()) {
                 if (c.isVisible()) {
                     high = Math.max(high, c.getPreferredSize().height);
                     lines = i++ / columns + 1;
                 }
             }
-            int height = Math.max(high, Math.min(high + 60, (getHeight() - (lines - 1) * GAP) / Math.max(1, lines)));
+            int height = Math.max(high, Math.min(high + Scaling.px(60), (getHeight() - (lines - 1) * gap) / Math.max(1, lines)));
             i = 0;
             for (java.awt.Component c : getComponents()) {
                 if (c.isVisible()) {
-                    c.setBounds(i % columns * (width + GAP), i / columns * (height + GAP), width, height);
+                    c.setBounds(i % columns * (width + gap), i / columns * (height + gap), width, height);
                     i++;
                 }
             }
@@ -269,7 +295,7 @@ final class SuggestedSlotsTab extends JPanel {
                 }
             }
             int lines = (count + columns - 1) / columns;
-            return new Dimension(CARD_WIDTH, lines * high + Math.max(0, lines - 1) * GAP);
+            return new Dimension(Scaling.px(CARD_WIDTH), lines * high + Math.max(0, lines - 1) * Scaling.px(GAP));
         }
 
         @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
@@ -285,7 +311,12 @@ final class SuggestedSlotsTab extends JPanel {
     private final class Card extends JPanel {
         private static final String[] LINES = {"Buy at", "Sell at", "Quantity", "Cost", "Profit after tax", "Profit per hour", "Takes", "Price age"};
         private final CardLayout sides = new CardLayout();
-        private final JLabel name = new Muted("", null), grade = new JLabel(), reason = new Muted("", Theme::muted);
+        private final JLabel name = new Muted("", null), grade = new JLabel();
+        private final JLabel reason = new Muted("", Theme::muted) {  // one line, also when it is empty
+            @Override public Dimension getPreferredSize() {
+                return new Dimension(Scaling.px(10), getFontMetrics(getFont()).getHeight());
+            }
+        };
         private final JLabel[] values = new JLabel[LINES.length];
         private final JTextArea why = new JTextArea() {
             @Override public Color getForeground() { return Theme.muted(); }
@@ -301,7 +332,7 @@ final class SuggestedSlotsTab extends JPanel {
             setOpaque(false);
             setBorder(BorderFactory.createEmptyBorder(9, 11, 9, 11));
 
-            name.setFont(name.getFont().deriveFont(Font.BOLD, name.getFont().getSize2D() + 1));
+            Scaling.font(name, Font.BOLD, 1);
             name.setIconTextGap(8);
             name.setMinimumSize(new Dimension(10, 32));
             name.setPreferredSize(new Dimension(10, 32));
@@ -312,7 +343,8 @@ final class SuggestedSlotsTab extends JPanel {
             JPanel lines = clear(new GridLayout(0, 1, 0, 1));
             for (int i = 0; i < LINES.length; i++) {
                 int line = i;
-                values[i] = new Muted("", () -> line == 0 ? Theme.buy() : line == 1 ? Theme.sell() : line == 4 || line == 5 ? Theme.good() : Theme.ink());
+                values[i] = new Muted("", () -> line == 0 ? Theme.legible(Theme.buy())
+                        : line == 1 ? Theme.legible(Theme.sell()) : line == 4 || line == 5 ? Theme.good() : Theme.ink());
                 values[i].setHorizontalAlignment(SwingConstants.RIGHT);
                 values[i].setMinimumSize(new Dimension(10, 10));
                 JPanel row = clear(new BorderLayout(6, 0));
@@ -322,7 +354,6 @@ final class SuggestedSlotsTab extends JPanel {
             }
 
             reason.setMinimumSize(new Dimension(10, 10));
-            reason.setPreferredSize(new Dimension(10, reason.getFontMetrics(reason.getFont()).getHeight()));
             JPanel buttons = clear(new GridLayout(1, 4, 4, 0));
             for (JButton b : new JButton[] {skip, site, plugin, watch}) {
                 buttons.add(b);
